@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Bot,
   Sparkles,
   Search,
   Filter,
@@ -8,21 +7,41 @@ import {
   Shield,
   Crown,
   Cpu,
-  ArrowUpRight,
   RotateCcw,
   AlertCircle,
-  CheckCircle2,
+  LayoutGrid,
+  List,
+  Pause,
+  Play,
+  MessageSquare,
+  ArrowUpRight,
 } from 'lucide-react';
 import { AgentSummary, AgentProvisionRequest } from '../../types/agent';
+import { TaskSummary } from '../../types/task';
 import { agentApi } from '../../api/agentApi';
+import { taskApi } from '../../api/taskApi';
 import { AgentDetailModal } from './AgentDetailModal';
 import { ProvisionAgentsModal } from './ProvisionAgentsModal';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  CardSkeleton,
+  EmptyState,
+  KpiSkeleton,
+  ProgressBar,
+} from '../ui';
+import { getAgentStatusMeta, getDepartmentAccent } from '../../utils/status';
+import { toast } from '../../stores/useToastStore';
 
 interface AgentDirectoryProps {
   enterpriseId: string;
   enterpriseName: string;
   hasApprovedOrg: boolean;
   onNavigateToOrg?: () => void;
+  onMessageAgent?: (agentId: string, agentName: string) => void;
+  initialSelectedAgentId?: string | null;
 }
 
 export const AgentDirectory: React.FC<AgentDirectoryProps> = ({
@@ -30,38 +49,52 @@ export const AgentDirectory: React.FC<AgentDirectoryProps> = ({
   enterpriseName,
   hasApprovedOrg,
   onNavigateToOrg,
+  onMessageAgent,
+  initialSelectedAgentId = null,
 }) => {
   const [agents, setAgents] = useState<AgentSummary[]>([]);
+  const [tasks, setTasks] = useState<TaskSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
-  // Filters
+  // Filters & View Mode
+  const [viewMode, setViewMode] = useState<'GRID' | 'LIST'>('GRID');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
 
-  // Modals
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
+  // Drawer / Modals
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(initialSelectedAgentId);
   const [isProvisionModalOpen, setIsProvisionModalOpen] = useState(false);
   const [isProvisioning, setIsProvisioning] = useState(false);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
 
-  const loadAgents = useCallback(async () => {
+  useEffect(() => {
+    if (initialSelectedAgentId) {
+      setSelectedAgentId(initialSelectedAgentId);
+    }
+  }, [initialSelectedAgentId]);
+
+  const loadDirectoryData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const list = await agentApi.listAgents(enterpriseId);
-      setAgents(list);
+      const [agentList, taskList] = await Promise.all([
+        agentApi.listAgents(enterpriseId),
+        taskApi.listTasks(enterpriseId).catch(() => [] as TaskSummary[]),
+      ]);
+      setAgents(agentList);
+      setTasks(taskList);
     } catch (err: any) {
-      setError(err.response?.data?.detail || err.message || 'Failed to load enterprise agents.');
+      setError(err.response?.data?.detail || err.message || 'Failed to load AI employees.');
     } finally {
       setLoading(false);
     }
   }, [enterpriseId]);
 
   useEffect(() => {
-    loadAgents();
-  }, [loadAgents]);
+    loadDirectoryData();
+  }, [loadDirectoryData]);
 
   const handleProvision = async (req: AgentProvisionRequest) => {
     setIsProvisioning(true);
@@ -69,9 +102,8 @@ export const AgentDirectory: React.FC<AgentDirectoryProps> = ({
     try {
       const provisioned = await agentApi.provisionAgents(enterpriseId, req);
       setAgents(provisioned);
-      setActionSuccess(`Successfully staffed ${provisioned.length} persistent AI employees!`);
+      toast.success(`Staffed ${provisioned.length} AI employees`, 'Roster provisioned from organization tree.');
       setIsProvisionModalOpen(false);
-      setTimeout(() => setActionSuccess(null), 4000);
     } catch (err: any) {
       throw err;
     } finally {
@@ -79,7 +111,56 @@ export const AgentDirectory: React.FC<AgentDirectoryProps> = ({
     }
   };
 
-  // Distinct departments for filter pills
+  const handleQuickTogglePause = async (
+    e: React.MouseEvent,
+    agent: AgentSummary
+  ) => {
+    e.stopPropagation();
+    const action = agent.status === 'PAUSED' ? 'resume' : 'pause';
+    setActionBusyId(agent.id);
+    try {
+      const updated = await agentApi.transitionLifecycle(enterpriseId, agent.id, {
+        action,
+        reason: `Quick ${action} from AI Employee Directory`,
+      });
+      setAgents((prev) =>
+        prev.map((a) => (a.id === agent.id ? { ...a, status: updated.status } : a))
+      );
+      toast.success(`${agent.name} is now ${updated.status}`);
+    } catch (err: any) {
+      toast.error('Unable to update agent status', err.response?.data?.detail || err.message);
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  // Map authentic task assignments & measurable task completion per agent
+  const agentTaskMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { activeTask?: TaskSummary; totalAssigned: number; completedCount: number }
+    >();
+    tasks.forEach((t) => {
+      if (!t.assigned_agent_id) return;
+      const entry = map.get(t.assigned_agent_id) || {
+        totalAssigned: 0,
+        completedCount: 0,
+      };
+      entry.totalAssigned += 1;
+      if (t.status === 'COMPLETED') {
+        entry.completedCount += 1;
+      }
+      if (
+        !entry.activeTask &&
+        ['IN_PROGRESS', 'ASSIGNED', 'UNDER_REVIEW', 'READY'].includes(t.status)
+      ) {
+        entry.activeTask = t;
+      }
+      map.set(t.assigned_agent_id, entry);
+    });
+    return map;
+  }, [tasks]);
+
   const departments = useMemo(() => {
     const map = new Map<string, string>();
     agents.forEach((a) => {
@@ -88,7 +169,6 @@ export const AgentDirectory: React.FC<AgentDirectoryProps> = ({
     return Array.from(map.entries()).map(([code, name]) => ({ code, name }));
   }, [agents]);
 
-  // Filtered agent list
   const filteredAgents = useMemo(() => {
     return agents.filter((a) => {
       const matchesSearch =
@@ -99,163 +179,167 @@ export const AgentDirectory: React.FC<AgentDirectoryProps> = ({
 
       const matchesDept = selectedDept === 'ALL' || a.department_code === selectedDept;
       const matchesStatus = selectedStatus === 'ALL' || a.status === selectedStatus;
-
       return matchesSearch && matchesDept && matchesStatus;
     });
   }, [agents, searchQuery, selectedDept, selectedStatus]);
 
-  // Statistics
   const stats = useMemo(() => {
     const total = agents.length;
-    const idle = agents.filter((a) => a.status === 'IDLE').length;
-    const busy = agents.filter((a) => ['REASONING', 'EXECUTING_TOOL', 'QUEUED'].includes(a.status)).length;
-    const paused = agents.filter((a) => a.status === 'PAUSED').length;
-    const terminated = agents.filter((a) => a.status === 'TERMINATED').length;
-    return { total, idle, busy, paused, terminated };
+    const active = agents.filter((a) =>
+      ['ACTIVE', 'REASONING', 'EXECUTING_TOOL'].includes(a.status)
+    ).length;
+    const idle = agents.filter((a) => ['IDLE', 'CREATED'].includes(a.status)).length;
+    const waiting = agents.filter((a) =>
+      ['PAUSED', 'QUEUED', 'AWAITING_APPROVAL'].includes(a.status)
+    ).length;
+    const blocked = agents.filter((a) =>
+      ['TERMINATED', 'FAILED', 'BLOCKED'].includes(a.status)
+    ).length;
+    return { total, active, idle, waiting, blocked };
   }, [agents]);
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'IDLE':
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-      case 'PAUSED':
-        return 'bg-amber-50 text-amber-700 border-amber-200';
-      case 'TERMINATED':
-        return 'bg-rose-50 text-rose-700 border-rose-200';
-      case 'REASONING':
-      case 'EXECUTING_TOOL':
-        return 'bg-blue-50 text-blue-700 border-blue-200 animate-pulse';
-      case 'FAILED':
-        return 'bg-rose-50 text-rose-700 border-rose-200';
-      default:
-        return 'bg-slate-100 text-slate-700 border-slate-200';
-    }
-  };
-
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="p-2.5 rounded-2xl bg-blue-50 text-blue-600 border border-blue-200">
-            <Bot className="w-7 h-7" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold text-slate-900 tracking-tight">
-                {enterpriseName} AI Workforce Directory
-              </h2>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                {agents.length} Active Agents
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Persistent AI employees operating departmental mandates, supervised hierarchically
-            </p>
-          </div>
+    <div className="space-y-6 animate-fadeIn">
+      {/* Header & Controls */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+            AI Employees Directory
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Autonomous workforce instances across {enterpriseName} departments with real task assignments and scoped privileges.
+          </p>
         </div>
 
         <div className="flex items-center gap-2.5">
-          <button
-            onClick={loadAgents}
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition"
-            title="Refresh Directory"
-          >
-            <RotateCcw className="w-4 h-4" />
-          </button>
+          {/* Grid / List View Switcher */}
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80">
+            <button
+              type="button"
+              onClick={() => setViewMode('GRID')}
+              className={`p-1.5 rounded-lg transition-colors ${
+                viewMode === 'GRID'
+                  ? 'bg-white text-indigo-600 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+              title="Grid View"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('LIST')}
+              className={`p-1.5 rounded-lg transition-colors ${
+                viewMode === 'LIST'
+                  ? 'bg-white text-indigo-600 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+              title="List View"
+            >
+              <List className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
-          <button
-            onClick={() => setIsProvisionModalOpen(true)}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl shadow-sm flex items-center gap-1.5 transition"
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={loadDirectoryData}
+            leftIcon={<RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />}
           >
-            <Sparkles className="w-4 h-4" />
-            Provision AI Employees
-          </button>
+            Refresh
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            leftIcon={<Sparkles className="w-3.5 h-3.5" />}
+            onClick={() => setIsProvisionModalOpen(true)}
+          >
+            Provision Staff
+          </Button>
         </div>
       </div>
 
-      {/* Action Notices */}
-      {actionSuccess && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center gap-2 animate-in fade-in duration-200 font-medium">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{actionSuccess}</span>
-        </div>
-      )}
       {error && (
-        <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-center gap-2 animate-in fade-in duration-200 font-medium">
+        <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center gap-2 font-medium">
           <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Metrics Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="bg-white border border-slate-200 p-3.5 rounded-xl shadow-sm">
-          <span className="text-[10px] text-slate-500 uppercase tracking-wider block mb-1 font-semibold">
-            Total AI Staff
-          </span>
-          <span className="text-lg font-bold text-slate-900">{stats.total}</span>
+      {/* Workforce KPI Summary */}
+      {loading ? (
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <KpiSkeleton key={i} />
+          ))}
         </div>
-        <div className="bg-white border border-slate-200 p-3.5 rounded-xl shadow-sm">
-          <span className="text-[10px] text-slate-500 uppercase tracking-wider block mb-1 font-semibold">
-            Idle & Ready
-          </span>
-          <span className="text-lg font-bold text-emerald-600">{stats.idle}</span>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <Card padding="sm">
+            <span className="text-[11px] font-medium text-slate-500 block">Total Employees</span>
+            <div className="text-xl font-bold text-slate-900 tabular-nums mt-1">{stats.total}</div>
+          </Card>
+          <Card padding="sm">
+            <span className="text-[11px] font-medium text-emerald-700 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" /> Active / Working
+            </span>
+            <div className="text-xl font-bold text-slate-900 tabular-nums mt-1">{stats.active}</div>
+          </Card>
+          <Card padding="sm">
+            <span className="text-[11px] font-medium text-slate-600 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-slate-400" /> Idle / Standby
+            </span>
+            <div className="text-xl font-bold text-slate-900 tabular-nums mt-1">{stats.idle}</div>
+          </Card>
+          <Card padding="sm">
+            <span className="text-[11px] font-medium text-amber-700 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-500" /> Waiting / Paused
+            </span>
+            <div className="text-xl font-bold text-slate-900 tabular-nums mt-1">{stats.waiting}</div>
+          </Card>
+          <Card padding="sm">
+            <span className="text-[11px] font-medium text-rose-700 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-rose-500" /> Blocked / Offline
+            </span>
+            <div className="text-xl font-bold text-slate-900 tabular-nums mt-1">{stats.blocked}</div>
+          </Card>
         </div>
-        <div className="bg-white border border-slate-200 p-3.5 rounded-xl shadow-sm">
-          <span className="text-[10px] text-slate-500 uppercase tracking-wider block mb-1 font-semibold">
-            Executing Tasks
-          </span>
-          <span className="text-lg font-bold text-blue-600">{stats.busy}</span>
-        </div>
-        <div className="bg-white border border-slate-200 p-3.5 rounded-xl shadow-sm">
-          <span className="text-[10px] text-slate-500 uppercase tracking-wider block mb-1 font-semibold">
-            Paused (Standby)
-          </span>
-          <span className="text-lg font-bold text-amber-600">{stats.paused}</span>
-        </div>
-        <div className="bg-white border border-slate-200 p-3.5 rounded-xl shadow-sm">
-          <span className="text-[10px] text-slate-500 uppercase tracking-wider block mb-1 font-semibold">
-            Terminated
-          </span>
-          <span className="text-lg font-bold text-rose-600">{stats.terminated}</span>
-        </div>
-      </div>
+      )}
 
-      {/* Filter & Search Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-        {/* Search */}
-        <div className="relative flex-1 min-w-[240px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+      {/* Filter & Search Toolbar */}
+      <Card padding="sm" className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search employees by name, callsign, or title..."
+            placeholder="Filter by name, callsign, or role title..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
           />
         </div>
 
-        {/* Department Filters */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
+            type="button"
             onClick={() => setSelectedDept('ALL')}
-            className={`px-2.5 py-1 rounded-lg transition font-medium text-[11px] ${
+            className={`px-2.5 py-1 rounded-lg transition font-semibold text-[11px] ${
               selectedDept === 'ALL'
-                ? 'bg-blue-600 text-white'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            All Departments
+            All Depts
           </button>
           {departments.map((d) => (
             <button
               key={d.code}
+              type="button"
               onClick={() => setSelectedDept(d.code)}
-              className={`px-2.5 py-1 rounded-lg transition font-medium text-[11px] ${
+              className={`px-2.5 py-1 rounded-lg transition font-semibold text-[11px] ${
                 selectedDept === d.code
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
               {d.code}
@@ -263,174 +347,298 @@ export const AgentDirectory: React.FC<AgentDirectoryProps> = ({
           ))}
         </div>
 
-        {/* Status Dropdown */}
         <div className="flex items-center gap-2">
-          <Filter className="w-3.5 h-3.5 text-slate-500" />
+          <Filter className="w-3.5 h-3.5 text-slate-400" />
           <select
             value={selectedStatus}
             onChange={(e) => setSelectedStatus(e.target.value)}
-            className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 font-medium"
+            className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium"
           >
             <option value="ALL">All Statuses</option>
-            <option value="IDLE">IDLE</option>
-            <option value="PAUSED">PAUSED</option>
-            <option value="TERMINATED">TERMINATED</option>
-            <option value="REASONING">REASONING</option>
-            <option value="EXECUTING_TOOL">EXECUTING_TOOL</option>
+            <option value="IDLE">Idle</option>
+            <option value="REASONING">Reasoning</option>
+            <option value="EXECUTING_TOOL">Working</option>
+            <option value="PAUSED">Paused</option>
+            <option value="TERMINATED">Terminated</option>
           </select>
         </div>
-      </div>
+      </Card>
 
-      {/* Directory Grid */}
+      {/* Main Content */}
       {loading ? (
-        <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-500 bg-white border border-slate-200 rounded-2xl shadow-sm">
-          <div className="w-8 h-8 border-2 border-blue-500/20 border-t-blue-600 rounded-full animate-spin" />
-          <span className="text-xs">Loading AI Employee roster...</span>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <CardSkeleton key={i} />
+          ))}
         </div>
       ) : agents.length === 0 ? (
-        /* Empty State */
-        <div className="py-20 px-4 text-center bg-white border border-slate-200 rounded-2xl max-w-xl mx-auto space-y-4 shadow-sm">
-          <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center mx-auto">
-            <Users className="w-8 h-8" />
-          </div>
-          <div>
-            <h3 className="text-base font-bold text-slate-900">No AI Employees Staffed Yet</h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto leading-relaxed">
-              Convert your approved organizational hierarchy positions into active, persistent AI agent instances with defined tools and supervisor relationships.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            {!hasApprovedOrg && onNavigateToOrg && (
-              <button
-                onClick={onNavigateToOrg}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200 transition"
-              >
-                Approve Org Hierarchy First
-              </button>
-            )}
-            <button
-              onClick={() => setIsProvisionModalOpen(true)}
-              className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl shadow-sm flex items-center gap-2 transition"
-            >
-              <Sparkles className="w-4 h-4" />
-              Staff Organization Roster
-            </button>
-          </div>
-        </div>
+        <EmptyState
+          icon={<Users className="w-6 h-6" />}
+          title="No AI employees provisioned yet"
+          description="Generate your organization chart first, then provision persistent AI employees with concrete tool privileges and reporting managers."
+          secondaryAction={
+            !hasApprovedOrg && onNavigateToOrg
+              ? { label: 'Open Organization Chart', onClick: onNavigateToOrg }
+              : undefined
+          }
+          primaryAction={{
+            label: 'Generate & Provision Staff',
+            icon: <Sparkles className="w-4 h-4" />,
+            onClick: () => setIsProvisionModalOpen(true),
+          }}
+        />
       ) : filteredAgents.length === 0 ? (
-        <div className="py-16 text-center text-slate-500 bg-white border border-slate-200 rounded-2xl text-xs shadow-sm">
-          No employees matched the current filters.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <EmptyState
+          compact
+          icon={<Search className="w-5 h-5" />}
+          title="No matching AI employees"
+          description="Try clearing your search query or switching department/status filters."
+          primaryAction={{
+            label: 'Reset Filters',
+            onClick: () => {
+              setSearchQuery('');
+              setSelectedDept('ALL');
+              setSelectedStatus('ALL');
+            },
+          }}
+        />
+      ) : viewMode === 'GRID' ? (
+        /* GRID VIEW */
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredAgents.map((agent) => {
-            const isExecutive = agent.role_level === 'EXECUTIVE';
-            const isManagerial = agent.role_level === 'MANAGERIAL';
-            const LevelIcon = isExecutive ? Crown : isManagerial ? Shield : Cpu;
+            const statusMeta = getAgentStatusMeta(agent.status);
+            const deptAccent = getDepartmentAccent(agent.department_code);
+            const taskInfo = agentTaskMap.get(agent.id);
+            const completionPct =
+              taskInfo && taskInfo.totalAssigned > 0
+                ? Math.round((taskInfo.completedCount / taskInfo.totalAssigned) * 100)
+                : null;
+            const LevelIcon =
+              agent.role_level === 'EXECUTIVE'
+                ? Crown
+                : agent.role_level === 'MANAGERIAL'
+                ? Shield
+                : Cpu;
 
             return (
-              <div
+              <Card
                 key={agent.id}
+                hoverable
                 onClick={() => setSelectedAgentId(agent.id)}
-                className="bg-white border border-slate-200 hover:border-blue-400 hover:shadow-md p-5 rounded-2xl cursor-pointer transition-all duration-150 flex flex-col justify-between group space-y-4"
+                className="flex flex-col justify-between space-y-4 group"
               >
-                {/* Card Header: Avatar & Level */}
+                {/* Header */}
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="relative">
-                      {agent.avatar_url ? (
-                        <img
-                          src={agent.avatar_url}
-                          alt={agent.name}
-                          className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 p-1 object-contain"
-                        />
-                      ) : (
-                        <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center font-bold">
-                          <Bot className="w-6 h-6" />
-                        </div>
-                      )}
-                      <span
-                        className={`absolute -bottom-1 -right-1 w-3 h-3 rounded-full border-2 border-white ${
-                          agent.status === 'IDLE'
-                            ? 'bg-emerald-500'
-                            : agent.status === 'PAUSED'
-                            ? 'bg-amber-500'
-                            : agent.status === 'TERMINATED'
-                            ? 'bg-rose-500'
-                            : 'bg-blue-500'
-                        }`}
-                      />
-                    </div>
-
-                    <div>
-                      <h4 className="font-bold text-slate-900 text-sm group-hover:text-blue-600 transition leading-snug line-clamp-1">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Avatar
+                      name={agent.name}
+                      src={agent.avatar_url}
+                      status={agent.status}
+                      size="lg"
+                    />
+                    <div className="min-w-0">
+                      <h4 className="font-bold text-slate-900 text-sm group-hover:text-indigo-600 transition-colors truncate">
                         {agent.name}
                       </h4>
-                      <div className="flex items-center gap-1.5 mt-0.5">
+                      <p className="text-xs text-slate-500 truncate">{agent.role_title}</p>
+                      <div className="flex items-center gap-1.5 mt-1">
                         <span className="font-mono text-[10px] text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 font-semibold">
                           {agent.callsign}
                         </span>
-                        <span className="text-[10px] text-slate-500 font-mono">
-                          {agent.department_code}
+                        <span
+                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${deptAccent.bg} ${deptAccent.text} ${deptAccent.border}`}
+                        >
+                          {agent.department_name || agent.department_code}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getStatusBadge(agent.status)}`}>
-                    {agent.status}
-                  </span>
+                  <Badge tone={statusMeta.tone} dot pulse={statusMeta.pulse}>
+                    {statusMeta.label}
+                  </Badge>
                 </div>
 
-                {/* Role and Level */}
-                <div className="space-y-1.5 pt-1 border-t border-slate-100 text-xs">
-                  <div className="flex items-center justify-between text-slate-800">
-                    <span className="font-semibold truncate max-w-[200px]">{agent.role_title}</span>
-                    <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 font-mono">
-                      <LevelIcon className="w-3 h-3 text-blue-600" />
+                {/* Current Task & Progress */}
+                <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-2">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500 font-medium">Current Task</span>
+                    <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                      <LevelIcon className="w-3 h-3 text-indigo-600" />
                       {agent.role_level}
                     </span>
                   </div>
+                  <p className="text-xs font-medium text-slate-800 truncate">
+                    {taskInfo?.activeTask
+                      ? taskInfo.activeTask.title
+                      : 'Standby — No task actively assigned'}
+                  </p>
+                  {completionPct !== null && (
+                    <ProgressBar
+                      value={completionPct}
+                      size="xs"
+                      showLabel
+                      label={`${taskInfo!.completedCount}/${taskInfo!.totalAssigned} tasks`}
+                      tone="indigo"
+                    />
+                  )}
+                </div>
 
-                  <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>
-                      Reports to:{' '}
-                      <span className="text-slate-800 font-semibold font-mono">
-                        {agent.supervisor_name || 'Founder / CEO'}
-                      </span>
-                    </span>
-                    <span className="font-mono text-slate-400">{agent.model_name.split(':')[0]}</span>
+                {/* Footer: Manager + Quick Actions */}
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-slate-500 truncate">
+                    Manager:{' '}
+                    <strong className="text-slate-800">
+                      {agent.supervisor_name || 'Founder / CEO'}
+                    </strong>
+                  </span>
+
+                  <div
+                    className="flex items-center gap-1 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {agent.status !== 'TERMINATED' && (
+                      <button
+                        type="button"
+                        disabled={actionBusyId === agent.id}
+                        onClick={(e) => handleQuickTogglePause(e, agent)}
+                        title={agent.status === 'PAUSED' ? 'Resume agent' : 'Pause agent'}
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors"
+                      >
+                        {agent.status === 'PAUSED' ? (
+                          <Play className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Pause className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
+                    {onMessageAgent && (
+                      <button
+                        type="button"
+                        onClick={() => onMessageAgent(agent.id, agent.name)}
+                        title="Direct Message"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAgentId(agent.id)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-indigo-600 hover:bg-indigo-50 font-semibold transition-colors"
+                    >
+                      Profile <ArrowUpRight className="w-3 h-3" />
+                    </button>
                   </div>
                 </div>
-
-                {/* Footer link */}
-                <div className="pt-2 flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-100">
-                  <span className="text-slate-400 font-mono text-[10px]">
-                    Active: {agent.is_active ? 'Yes' : 'No'}
-                  </span>
-                  <span className="text-blue-600 font-medium flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                    Inspect Specifications
-                    <ArrowUpRight className="w-3 h-3" />
-                  </span>
-                </div>
-              </div>
+              </Card>
             );
           })}
         </div>
+      ) : (
+        /* LIST / TABLE VIEW */
+        <Card padding="none" className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-4">Employee</th>
+                  <th className="py-3 px-4">Department</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Current Task</th>
+                  <th className="py-3 px-4">Manager</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredAgents.map((agent) => {
+                  const statusMeta = getAgentStatusMeta(agent.status);
+                  const deptAccent = getDepartmentAccent(agent.department_code);
+                  const taskInfo = agentTaskMap.get(agent.id);
+
+                  return (
+                    <tr
+                      key={agent.id}
+                      onClick={() => setSelectedAgentId(agent.id)}
+                      className="hover:bg-slate-50/70 transition-colors cursor-pointer"
+                    >
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3">
+                          <Avatar name={agent.name} status={agent.status} size="sm" />
+                          <div>
+                            <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                              {agent.name}
+                              <span className="text-[10px] font-mono text-slate-500">
+                                {agent.callsign}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500">{agent.role_title}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${deptAccent.bg} ${deptAccent.text} ${deptAccent.border}`}
+                        >
+                          {agent.department_name || agent.department_code}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <Badge tone={statusMeta.tone} dot pulse={statusMeta.pulse}>
+                          {statusMeta.label}
+                        </Badge>
+                      </td>
+                      <td className="py-3 px-4 max-w-[240px]">
+                        <span className="truncate block text-slate-700">
+                          {taskInfo?.activeTask ? taskInfo.activeTask.title : 'Standby'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">
+                        {agent.supervisor_name || 'Founder / CEO'}
+                      </td>
+                      <td
+                        className="py-3 px-4 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="inline-flex items-center gap-1">
+                          {agent.status !== 'TERMINATED' && (
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              onClick={(e) => handleQuickTogglePause(e, agent)}
+                            >
+                              {agent.status === 'PAUSED' ? 'Resume' : 'Pause'}
+                            </Button>
+                          )}
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            onClick={() => setSelectedAgentId(agent.id)}
+                          >
+                            Open
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       )}
 
-      {/* Agent Detail Modal */}
+      {/* Slide-Over Employee Profile Drawer */}
       <AgentDetailModal
         enterpriseId={enterpriseId}
         agentId={selectedAgentId}
         isOpen={Boolean(selectedAgentId)}
         onClose={() => setSelectedAgentId(null)}
-        onAgentUpdated={loadAgents}
+        onAgentUpdated={loadDirectoryData}
         onSelectAgent={(newId) => setSelectedAgentId(newId)}
+        onMessageAgent={onMessageAgent}
       />
 
-      {/* Provision Agents Modal */}
       <ProvisionAgentsModal
         isOpen={isProvisionModalOpen}
         onClose={() => setIsProvisionModalOpen(false)}

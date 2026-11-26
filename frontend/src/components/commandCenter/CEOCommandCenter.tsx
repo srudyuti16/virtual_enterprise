@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -6,16 +6,17 @@ import {
   Briefcase,
   CheckCircle2,
   Clock,
-  Coins,
-  Cpu,
-  Layers,
+  FolderKanban,
   Pause,
   Play,
+  Plus,
   RefreshCw,
   ShieldAlert,
-  Building,
-  Wifi,
-  WifiOff,
+  ShieldCheck,
+  Terminal,
+  ArrowUpRight,
+  Zap,
+  AlertOctagon,
 } from 'lucide-react';
 import { commandCenterApi } from '../../api/commandCenterApi';
 import {
@@ -23,17 +24,58 @@ import {
   ExecutiveOverviewResponse,
   PendingApprovalItem,
 } from '../../types/commandCenter';
+import { AgentSummary } from '../../types/agent';
+import { TaskSummary } from '../../types/task';
+import { AppRoute } from '../../types/navigation';
 import { CommandBar } from './CommandBar';
 import { useEnterpriseRealtime } from '../../realtime/useEnterpriseRealtime';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  KpiSkeleton,
+  Modal,
+  ProgressBar,
+  CardSkeleton,
+} from '../ui';
+import { WorkforceDistributionChart } from '../charts/WorkforceDistributionChart';
+import { TaskPipelineChart } from '../charts/TaskPipelineChart';
+import { DepartmentBarChart } from '../charts/DepartmentBarChart';
+import { getPriorityClasses, getTaskStatusMeta } from '../../utils/status';
+import { toast } from '../../stores/useToastStore';
 
 interface CEOCommandCenterProps {
   enterpriseId: string;
   enterpriseName: string;
+  userFullName?: string;
+  agents?: AgentSummary[];
+  tasks?: TaskSummary[];
+  onOpenCreateTask?: () => void;
+  onNavigate?: (route: AppRoute) => void;
+  onInspectTask?: (taskId: string) => void;
+  onDataMutated?: () => void;
+}
+
+function getGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
 }
 
 export const CEOCommandCenter: React.FC<CEOCommandCenterProps> = ({
   enterpriseId,
   enterpriseName,
+  userFullName,
+  agents = [],
+  tasks = [],
+  onOpenCreateTask,
+  onNavigate,
+  onInspectTask,
+  onDataMutated,
 }) => {
   const [overview, setOverview] = useState<ExecutiveOverviewResponse | null>(null);
   const [approvals, setApprovals] = useState<PendingApprovalItem[]>([]);
@@ -51,10 +93,11 @@ export const CEOCommandCenter: React.FC<CEOCommandCenterProps> = ({
   const [isPauseConfirmOpen, setIsPauseConfirmOpen] = useState(false);
   const [pauseReason, setPauseReason] = useState('');
 
-  const { status: realtimeStatus, on: onRealtimeEvent, onAny: onAnyRealtimeEvent } = useEnterpriseRealtime(enterpriseId);
+  const commandInputRef = useRef<HTMLInputElement>(null);
+
+  const { on: onRealtimeEvent, onAny: onAnyRealtimeEvent } = useEnterpriseRealtime(enterpriseId);
 
   useEffect(() => {
-    // 1. Approvals update
     const unsubAppr = onRealtimeEvent('APPROVAL_DECIDED', async () => {
       try {
         const apprs = await commandCenterApi.getApprovals(enterpriseId);
@@ -73,34 +116,34 @@ export const CEOCommandCenter: React.FC<CEOCommandCenterProps> = ({
       }
     });
 
-    // 2. Pause / Resume live update
     const unsubPause = onRealtimeEvent('ENTERPRISE_PAUSED', () => {
-      setOverview((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          business_health: {
-            ...prev.business_health,
-            system_operational_state: 'PAUSED_BY_FOUNDER',
-          },
-        };
-      });
+      setOverview((prev) =>
+        prev
+          ? {
+              ...prev,
+              business_health: {
+                ...prev.business_health,
+                system_operational_state: 'PAUSED_BY_FOUNDER',
+              },
+            }
+          : prev
+      );
     });
 
     const unsubResume = onRealtimeEvent('ENTERPRISE_RESUMED', () => {
-      setOverview((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          business_health: {
-            ...prev.business_health,
-            system_operational_state: 'ACTIVE',
-          },
-        };
-      });
+      setOverview((prev) =>
+        prev
+          ? {
+              ...prev,
+              business_health: {
+                ...prev.business_health,
+                system_operational_state: 'ACTIVE',
+              },
+            }
+          : prev
+      );
     });
 
-    // 3. Activity Feed prepend
     const unsubAny = onAnyRealtimeEvent((event) => {
       setOverview((prev) => {
         if (!prev) return prev;
@@ -108,7 +151,7 @@ export const CEOCommandCenter: React.FC<CEOCommandCenterProps> = ({
           id: event.id,
           source_type: 'REALTIME',
           actor_type: event.actor_type,
-          actor_name: event.actor_type === 'CEO' ? 'Founder CEO' : (event.actor_type || 'System'),
+          actor_name: event.actor_type === 'CEO' ? 'Founder CEO' : event.actor_type || 'System',
           action: event.event_type.replace(/_/g, ' '),
           description:
             event.payload?.reason ||
@@ -118,11 +161,12 @@ export const CEOCommandCenter: React.FC<CEOCommandCenterProps> = ({
           entity_type: event.entity_type,
           entity_id: event.entity_id,
           timestamp: event.created_at,
-          metadata: event.payload || {},
+          metadata: event.payload,
         };
+        if (prev.recent_activity.some((a) => a.id === event.id)) return prev;
         return {
           ...prev,
-          recent_activity: [newFeedItem, ...(prev.recent_activity || []).slice(0, 24)],
+          recent_activity: [newFeedItem, ...prev.recent_activity].slice(0, 50),
         };
       });
     });
@@ -136,43 +180,49 @@ export const CEOCommandCenter: React.FC<CEOCommandCenterProps> = ({
     };
   }, [enterpriseId, onRealtimeEvent, onAnyRealtimeEvent]);
 
-  useEffect(() => {
-    loadAllData();
-  }, [enterpriseId]);
-
   const loadAllData = async () => {
-    setLoading(true);
     try {
-      const [overviewData, approvalsData] = await Promise.all([
+      setLoading(true);
+      const [ov, apprs] = await Promise.all([
         commandCenterApi.getOverview(enterpriseId),
         commandCenterApi.getApprovals(enterpriseId),
       ]);
-      setOverview(overviewData);
-      setApprovals(approvalsData);
+      setOverview(ov);
+      setApprovals(apprs);
+      onDataMutated?.();
     } catch (err) {
-      console.error('Failed to load command center data:', err);
+      console.error('Failed to load executive command center:', err);
     } finally {
       setLoading(false);
     }
   };
 
+  useEffect(() => {
+    loadAllData();
+  }, [enterpriseId]);
+
   const handleTogglePause = async () => {
     if (!overview) return;
-    const isCurrentlyPaused =
-      overview.business_health.system_operational_state === 'PAUSED_BY_FOUNDER';
-
     setPauseLoading(true);
     try {
+      const isPausedNow =
+        overview.business_health.system_operational_state === 'PAUSED_BY_FOUNDER';
       await commandCenterApi.toggleCompanyPause(
         enterpriseId,
-        !isCurrentlyPaused,
+        !isPausedNow,
         pauseReason || undefined
       );
+      if (isPausedNow) {
+        toast.success('Operations resumed', 'AI workforce restored to active standby.');
+      } else {
+        toast.warning('Operations paused', 'Autonomous agent executions halted.');
+      }
       setIsPauseConfirmOpen(false);
       setPauseReason('');
       await loadAllData();
     } catch (err) {
-      console.error('Failed to toggle company pause state:', err);
+      toast.error('Operation failed', 'Unable to update operational status.');
+      console.error('Failed to toggle enterprise operations:', err);
     } finally {
       setPauseLoading(false);
     }
@@ -180,38 +230,89 @@ export const CEOCommandCenter: React.FC<CEOCommandCenterProps> = ({
 
   const handleApplyDecision = async () => {
     if (!selectedApproval) return;
-
     setApprovalActionLoading(selectedApproval.id);
     try {
       await commandCenterApi.decideApproval(enterpriseId, selectedApproval.id, {
         decision: decisionType,
-        comment: decisionComment.trim() || undefined,
+        comment: decisionComment,
       });
+      toast.success(
+        decisionType === 'APPROVE' ? 'Approval granted' : 'Decision submitted',
+        selectedApproval.title
+      );
       setIsDecisionModalOpen(false);
       setSelectedApproval(null);
       setDecisionComment('');
       await loadAllData();
     } catch (err) {
-      console.error('Failed to apply approval decision:', err);
+      toast.error('Approval decision failed', 'Please verify approval state and retry.');
+      console.error('Approval decision failed:', err);
     } finally {
       setApprovalActionLoading(null);
     }
   };
 
+  // Authentic agent & task counts derived from real backend payloads
+  const metrics = useMemo(() => {
+    const wf = overview?.workforce_statistics;
+    const totalAgents = wf?.total_agents ?? agents.length;
+    const activeAgents =
+      agents.length > 0
+        ? agents.filter((a) => ['ACTIVE', 'REASONING', 'EXECUTING_TOOL'].includes(a.status)).length
+        : wf?.active_agents ?? 0;
+    const idleAgents =
+      agents.length > 0
+        ? agents.filter((a) => ['IDLE', 'CREATED'].includes(a.status)).length
+        : Math.max(0, (wf?.active_agents ?? 0));
+    const blockedAgents =
+      agents.length > 0
+        ? agents.filter((a) => ['PAUSED', 'FAILED', 'TERMINATED', 'BLOCKED'].includes(a.status)).length
+        : (wf?.paused_agents ?? 0) + (wf?.failed_agents ?? 0);
+
+    const activeProjects = overview?.project_progress.filter(
+      (p) => p.status !== 'COMPLETED' && p.status !== 'CANCELLED'
+    ).length ?? overview?.project_progress.length ?? 0;
+
+    return { totalAgents, activeAgents, idleAgents, blockedAgents, activeProjects };
+  }, [overview, agents]);
+
+  const attentionTasks = useMemo(() => {
+    return tasks.filter(
+      (t) => t.status === 'BLOCKED' || t.status === 'UNDER_REVIEW' || t.status === 'PENDING_DEPENDENCIES'
+    );
+  }, [tasks]);
+
+  const firstName = userFullName ? userFullName.split(' ')[0] : 'Founder';
+
   if (loading && !overview) {
     return (
-      <div className="py-24 text-center text-slate-500 text-xs flex items-center justify-center gap-2">
-        <RefreshCw className="w-5 h-5 animate-spin text-blue-500" />
-        Loading real-time executive command telemetry...
+      <div className="space-y-6 animate-fadeIn">
+        <div className="h-24 bg-white border border-slate-200/90 rounded-2xl p-6 shadow-card" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <KpiSkeleton key={i} />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <CardSkeleton />
+          <CardSkeleton />
+        </div>
       </div>
     );
   }
 
   if (!overview) {
     return (
-      <div className="py-16 text-center text-slate-500 text-xs">
-        Executive telemetry unavailable. Ensure enterprise configuration is complete.
-      </div>
+      <EmptyState
+        icon={<Briefcase className="w-6 h-6" />}
+        title="Executive telemetry unavailable"
+        description="Unable to load live metrics for this enterprise right now. Verify backend connectivity and try refreshing."
+        primaryAction={{
+          label: 'Retry Loading',
+          icon: <RefreshCw className="w-3.5 h-3.5" />,
+          onClick: loadAllData,
+        }}
+      />
     );
   }
 
@@ -219,545 +320,556 @@ export const CEOCommandCenter: React.FC<CEOCommandCenterProps> = ({
     overview.business_health.system_operational_state === 'PAUSED_BY_FOUNDER';
 
   return (
-    <div className="space-y-6">
-      {/* Top Executive Header & Company-Wide Pause Control */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
-              <Cpu className="w-5 h-5" />
+    <div className="space-y-6 animate-fadeIn">
+      {/* Personalized Greeting & Quick Controls */}
+      <Card padding="lg">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-indigo-600">{enterpriseName}</span>
+              <span className="text-slate-300">•</span>
+              <Badge tone="neutral">{overview.stage} Stage</Badge>
+              <Badge
+                tone={isPaused ? 'warning' : 'success'}
+                dot
+                pulse={!isPaused}
+              >
+                {isPaused ? 'Operations Paused' : 'Operations Active'}
+              </Badge>
             </div>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-xl font-black text-slate-900 tracking-tight">
-                  {enterpriseName} Command Center
-                </h1>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-mono font-semibold">
-                  {overview.stage} Stage
-                </span>
-                {realtimeStatus === 'CONNECTED' ? (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <Wifi className="w-3 h-3 text-emerald-600" />
-                    Live Stream
-                  </span>
-                ) : realtimeStatus === 'RECONNECTING' ? (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
-                    Reconnecting...
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                    <WifiOff className="w-3 h-3 text-slate-500" />
-                    Offline
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Executive supervisory console, authentic workforce metrics, approval governance, and operational controls.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Global Operational State & Pause Button */}
-        <div className="flex items-center gap-3">
-          {/* Operational Status Pill */}
-          <div
-            className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-              isPaused
-                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-            }`}
-          >
-            <div
-              className={`w-2.5 h-2.5 rounded-full ${
-                isPaused ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500 animate-pulse'
-              }`}
-            />
-            <span>{isPaused ? 'OPERATIONS PAUSED' : 'OPERATIONS ACTIVE'}</span>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              {getGreeting()}, {firstName}
+            </h1>
+            <p className="text-xs text-slate-500">
+              Here is the live operational health across your autonomous departments, AI workforce, and projects.
+            </p>
           </div>
 
-          {/* Pause / Resume Button */}
-          <button
-            onClick={() => setIsPauseConfirmOpen(true)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-sm ${
-              isPaused
-                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                : 'bg-amber-600 hover:bg-amber-700 text-white'
-            }`}
-          >
-            {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-            <span>{isPaused ? 'Resume All Operations' : 'Pause All Operations'}</span>
-          </button>
-
-          <button
-            onClick={loadAllData}
-            title="Refresh live metrics"
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 border border-slate-200 transition"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Natural-Language Executive Command Bar */}
-      <CommandBar enterpriseId={enterpriseId} onActionExecuted={loadAllData} />
-
-      {/* Core Executive KPI Cards (Real Backend Metrics) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Health Score Gauge */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Business Health
-            </span>
-            <span
-              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                overview.business_health.health_status === 'EXCELLENT'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : overview.business_health.health_status === 'HEALTHY'
-                  ? 'bg-blue-50 text-blue-700 border-blue-200'
-                  : 'bg-amber-50 text-amber-700 border-amber-200'
-              }`}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {onOpenCreateTask && (
+              <Button
+                variant="primary"
+                size="md"
+                leftIcon={<Plus className="w-4 h-4" />}
+                onClick={onOpenCreateTask}
+              >
+                Create Task
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="md"
+              leftIcon={<Terminal className="w-3.5 h-3.5 text-indigo-600" />}
+              onClick={() => {
+                commandInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                setTimeout(() => commandInputRef.current?.focus(), 200);
+              }}
             >
-              {overview.business_health.health_status}
-            </span>
-          </div>
-
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-slate-900 font-mono">
-              {overview.business_health.overall_score}
-            </span>
-            <span className="text-xs text-slate-400 font-bold">/ 100</span>
-          </div>
-
-          <div className="mt-3 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-2">
-            <span>Completion Rate:</span>
-            <span className="font-semibold text-slate-800">
-              {overview.business_health.task_completion_rate}%
-            </span>
+              Command AI
+            </Button>
+            <Button
+              variant={isPaused ? 'success' : 'secondary'}
+              size="md"
+              leftIcon={isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+              onClick={() => setIsPauseConfirmOpen(true)}
+            >
+              {isPaused ? 'Resume' : 'Pause'}
+            </Button>
+            <Button
+              variant="ghost"
+              size="md"
+              onClick={loadAllData}
+              title="Refresh telemetry"
+              leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />}
+            />
           </div>
         </div>
+      </Card>
 
-        {/* Workforce Overview */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+      {/* Visual KPI Grid */}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+        <Card hoverable onClick={() => onNavigate?.('EMPLOYEES')}>
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              AI Workforce
-            </span>
-            <Bot className="w-4 h-4 text-blue-600" />
+            <span className="text-xs font-medium text-slate-500">Total Agents</span>
+            <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+              <Bot className="w-4 h-4" />
+            </div>
           </div>
-
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-slate-900 font-mono">
-              {overview.workforce_statistics.active_agents}
-            </span>
-            <span className="text-xs text-slate-400 font-bold">
-              / {overview.workforce_statistics.total_agents} Active
-            </span>
+          <div className="text-2xl font-bold text-slate-900 tabular-nums tracking-tight">
+            {metrics.totalAgents}
           </div>
-
-          <div className="mt-3 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-2">
-            <span>Paused / Inactive:</span>
-            <span className="font-semibold text-amber-600 font-mono">
-              {overview.workforce_statistics.paused_agents}
-            </span>
+          <div className="mt-2 text-[11px] text-slate-500">
+            Staffed in {overview.department_performance.length} depts
           </div>
-        </div>
+        </Card>
 
-        {/* Task Throughput */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+        <Card hoverable onClick={() => onNavigate?.('EMPLOYEES')}>
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Task Throughput
-            </span>
-            <Layers className="w-4 h-4 text-indigo-600" />
+            <span className="text-xs font-medium text-slate-500">Active Agents</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
+              <Zap className="w-4 h-4" />
+            </div>
           </div>
-
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-black text-slate-900 font-mono">
-              {overview.business_health.tasks_completed}
-            </span>
-            <span className="text-xs text-slate-400 font-bold">
-              / {overview.business_health.tasks_total} Completed
-            </span>
+          <div className="text-2xl font-bold text-slate-900 tabular-nums tracking-tight">
+            {metrics.activeAgents}
           </div>
-
-          <div className="mt-3 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-2">
-            <span>Blocked Prereqs:</span>
-            <span className="font-semibold text-rose-600 font-mono">
-              {overview.business_health.tasks_blocked}
-            </span>
+          <div className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            Working on execution
           </div>
-        </div>
+        </Card>
 
-        {/* Capital & Burn */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+        <Card hoverable onClick={() => onNavigate?.('EMPLOYEES')}>
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Capital Utilization
-            </span>
-            <Coins className="w-4 h-4 text-amber-600" />
+            <span className="text-xs font-medium text-slate-500">Idle Agents</span>
+            <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600">
+              <Clock className="w-4 h-4" />
+            </div>
           </div>
+          <div className="text-2xl font-bold text-slate-900 tabular-nums tracking-tight">
+            {metrics.idleAgents}
+          </div>
+          <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-500">
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+            Ready for delegation
+          </div>
+        </Card>
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 font-mono">
-              ${overview.business_health.budget_spent.toLocaleString()}
-            </span>
-            <span className="text-xs text-slate-400 font-bold truncate">
-              / ${overview.business_health.budget_allocated.toLocaleString()}
-            </span>
+        <Card hoverable onClick={() => onNavigate?.('EMPLOYEES')}>
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-medium text-slate-500">Blocked / Paused</span>
+            <div className="w-8 h-8 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600">
+              <AlertOctagon className="w-4 h-4" />
+            </div>
           </div>
+          <div className="text-2xl font-bold text-slate-900 tabular-nums tracking-tight">
+            {metrics.blockedAgents}
+          </div>
+          <div className="mt-2 text-[11px] text-slate-500">
+            {overview.business_health.tasks_blocked} tasks blocked
+          </div>
+        </Card>
 
-          <div className="mt-3 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-2">
-            <span>Utilization Rate:</span>
-            <span className="font-semibold text-slate-800 font-mono">
-              {overview.business_health.budget_utilization_rate}%
-            </span>
+        <Card hoverable onClick={() => onNavigate?.('TASKS')}>
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-medium text-slate-500">Active Projects</span>
+            <div className="w-8 h-8 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center text-violet-600">
+              <FolderKanban className="w-4 h-4" />
+            </div>
           </div>
-        </div>
+          <div className="text-2xl font-bold text-slate-900 tabular-nums tracking-tight">
+            {metrics.activeProjects}
+          </div>
+          <div className="mt-2 text-[11px] text-slate-500 tabular-nums">
+            {overview.business_health.tasks_completed}/{overview.business_health.tasks_total} tasks done
+          </div>
+        </Card>
+
+        <Card hoverable onClick={() => onNavigate?.('APPROVALS')}>
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-medium text-slate-500">Pending Approvals</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-bold text-slate-900 tabular-nums tracking-tight">
+            {approvals.length}
+          </div>
+          <div className="mt-2 text-[11px] text-amber-700 font-medium flex items-center gap-1">
+            {approvals.length > 0 ? 'Requires CEO review' : 'All sign-offs clear'}
+          </div>
+        </Card>
       </div>
 
-      {/* Main Split Content: Operations & Approvals (Left 2/3) vs Activity Feed (Right 1/3) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column (2 Cols) */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Pending Approvals Inbox */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ShieldAlert className="w-5 h-5 text-amber-600" />
-                <h3 className="text-sm font-bold text-slate-900">
-                  Pending Executive Approvals ({approvals.length})
-                </h3>
-              </div>
-              <span className="text-xs text-slate-500 font-medium">Autonomous thresholds & task reviews</span>
-            </div>
+      {/* Natural Language Command AI Bar */}
+      <CommandBar
+        enterpriseId={enterpriseId}
+        onActionExecuted={loadAllData}
+        inputRef={commandInputRef}
+      />
 
-            {approvals.length === 0 ? (
-              <div className="p-8 text-center text-slate-500 border border-dashed border-slate-200 rounded-xl">
-                <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
-                <p className="text-xs font-semibold text-slate-700">No approvals pending</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Autonomous agents are operating within established governance thresholds.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {approvals.map((appr) => (
-                  <div
-                    key={appr.id}
-                    className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-slate-300 transition"
+      {/* Charts Row: Workforce Distribution & Task Execution Pipeline */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <WorkforceDistributionChart
+          agents={agents}
+          onActionClick={() => onNavigate?.('EMPLOYEES')}
+        />
+        <TaskPipelineChart
+          tasks={tasks}
+          onCreateTask={onOpenCreateTask}
+        />
+      </div>
+
+      {/* Department Overview */}
+      <DepartmentBarChart
+        departments={overview.department_performance}
+        onNavigateOrg={() => onNavigate?.('ORGANIZATION')}
+      />
+
+      {/* Lower Split: Projects + Attention / Approvals (Left) & Activity Feed (Right) */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-2 space-y-6">
+          {/* Pending Approvals */}
+          <Card>
+            <CardHeader
+              title={`Pending Approvals (${approvals.length})`}
+              subtitle="Governance thresholds and autonomous workflow reviews awaiting authorization"
+              icon={<ShieldAlert className="w-4 h-4 text-amber-600" />}
+              action={
+                onNavigate && approvals.length > 0 ? (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    rightIcon={<ArrowUpRight className="w-3.5 h-3.5" />}
+                    onClick={() => onNavigate('APPROVALS')}
                   >
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono uppercase">
-                          {appr.approval_type}
+                    View Inbox
+                  </Button>
+                ) : undefined
+              }
+            />
+
+            <div className="mt-4">
+              {approvals.length === 0 ? (
+                <div className="p-6 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-center">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto mb-2" />
+                  <p className="text-xs font-semibold text-slate-800">No pending executive approvals</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    All agent operations are currently within authorized governance limits.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {approvals.slice(0, 4).map((appr) => (
+                    <div
+                      key={appr.id}
+                      className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-slate-300 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <Badge tone="indigo">{appr.approval_type}</Badge>
+                          <span className="text-xs font-bold text-slate-900 truncate">
+                            {appr.title}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 line-clamp-2">{appr.description}</p>
+                        <div className="flex items-center gap-3 mt-2 text-[11px] text-slate-500">
+                          <span>
+                            By <strong className="text-slate-800">{appr.requested_by}</strong>
+                          </span>
+                          <span>•</span>
+                          <span>
+                            Priority <strong className="text-amber-700">{appr.priority}</strong>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          onClick={() => {
+                            setSelectedApproval(appr);
+                            setDecisionType('REJECT');
+                            setIsDecisionModalOpen(true);
+                          }}
+                        >
+                          Reject
+                        </Button>
+                        <Button
+                          variant="success"
+                          size="xs"
+                          onClick={() => {
+                            setSelectedApproval(appr);
+                            setDecisionType('APPROVE');
+                            setIsDecisionModalOpen(true);
+                          }}
+                        >
+                          Approve
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Card>
+
+          {/* Project Progress Cards */}
+          <Card>
+            <CardHeader
+              title={`Project Progress (${overview.project_progress.length})`}
+              subtitle="Active initiatives, budget utilization, and task milestones"
+              icon={<Briefcase className="w-4 h-4 text-indigo-600" />}
+              action={
+                onNavigate ? (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    rightIcon={<ArrowUpRight className="w-3.5 h-3.5" />}
+                    onClick={() => onNavigate('TASKS')}
+                  >
+                    Open Board
+                  </Button>
+                ) : undefined
+              }
+            />
+
+            <div className="mt-4">
+              {overview.project_progress.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<FolderKanban className="w-6 h-6" />}
+                  title="No active projects yet"
+                  description="Group cross-departmental tasks into structured initiatives to monitor deliverables and budget burn."
+                  primaryAction={
+                    onNavigate
+                      ? { label: 'Go to Projects & Tasks', onClick: () => onNavigate('TASKS') }
+                      : undefined
+                  }
+                  className="border-dashed bg-slate-50/50 shadow-none"
+                />
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {overview.project_progress.map((p) => (
+                    <div
+                      key={p.id}
+                      onClick={() => onNavigate?.('TASKS')}
+                      className="p-4 bg-white border border-slate-200/90 rounded-xl space-y-3 hover:border-indigo-300 hover:shadow-card transition-all cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-xs font-bold text-slate-900 truncate">{p.name}</h4>
+                        <Badge tone={p.status === 'COMPLETED' ? 'success' : 'indigo'}>
+                          {p.status}
+                        </Badge>
+                      </div>
+
+                      <ProgressBar
+                        value={p.completion_percentage}
+                        label={`${p.tasks_completed} of ${p.tasks_total} tasks`}
+                        showLabel
+                        tone={p.completion_percentage >= 100 ? 'emerald' : 'indigo'}
+                      />
+
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100 tabular-nums">
+                        <span>
+                          Budget:{' '}
+                          <strong className="text-slate-800">
+                            ${p.budget_spent.toLocaleString()}
+                          </strong>{' '}
+                          / ${p.budget_allocated.toLocaleString()}
                         </span>
-                        <span className="text-xs font-bold text-slate-900">{appr.title}</span>
-                      </div>
-                      <p className="text-xs text-slate-600 line-clamp-2">{appr.description}</p>
-                      <div className="flex items-center gap-3 mt-2 text-[10px] text-slate-500 font-medium">
-                        <span>Requested By: <strong className="text-slate-800">{appr.requested_by}</strong></span>
-                        <span>Priority: <strong className="text-amber-700">{appr.priority}</strong></span>
-                        <span>{new Date(appr.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        {p.target_deadline && (
+                          <span>Due {new Date(p.target_deadline).toLocaleDateString()}</span>
+                        )}
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        onClick={() => {
-                          setSelectedApproval(appr);
-                          setDecisionType('REJECT');
-                          setIsDecisionModalOpen(true);
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-300 transition shadow-sm"
-                      >
-                        Reject
-                      </button>
-                      <button
-                        onClick={() => {
-                          setSelectedApproval(appr);
-                          setDecisionType('APPROVE');
-                          setIsDecisionModalOpen(true);
-                        }}
-                        className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm"
-                      >
-                        Approve
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Strategic Projects Progress */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Briefcase className="w-5 h-5 text-indigo-600" />
-                <h3 className="text-sm font-bold text-slate-900">
-                  Strategic Projects Progress ({overview.project_progress.length})
-                </h3>
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
+          </Card>
 
-            {overview.project_progress.length === 0 ? (
-              <div className="p-8 text-center text-slate-500 border border-dashed border-slate-200 rounded-xl text-xs font-medium">
-                No active strategic initiatives recorded.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {overview.project_progress.map((p) => (
-                  <div
-                    key={p.id}
-                    className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-bold text-slate-900">{p.name}</h4>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 font-mono font-medium">
-                        {p.status}
-                      </span>
-                    </div>
+          {/* Tasks Requiring Attention */}
+          <Card>
+            <CardHeader
+              title={`Tasks Requiring Attention (${attentionTasks.length})`}
+              subtitle="Blocked prerequisites or tasks awaiting review"
+              icon={<AlertTriangle className="w-4 h-4 text-amber-600" />}
+            />
 
-                    {/* Progress Bar */}
-                    <div>
-                      <div className="flex justify-between text-[11px] text-slate-500 mb-1 font-medium">
-                        <span>Progress:</span>
-                        <span className="font-bold text-slate-900">{p.completion_percentage}%</span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-blue-600 to-indigo-600 rounded-full transition-all"
-                          style={{ width: `${Math.min(100, p.completion_percentage)}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-[10px] text-slate-500 pt-2 border-t border-slate-200">
-                      <span>Tasks: <strong className="text-slate-800">{p.tasks_completed}/{p.tasks_total}</strong></span>
-                      <span>Spent: <strong className="text-slate-800">${p.budget_spent.toLocaleString()}</strong> / ${p.budget_allocated.toLocaleString()}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Department Performance */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Building className="w-5 h-5 text-blue-600" />
-                <h3 className="text-sm font-bold text-slate-900">Department Performance</h3>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-700">
-                <thead className="bg-slate-50 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                  <tr>
-                    <th className="py-2.5 px-3">Department</th>
-                    <th className="py-2.5 px-3">Workforce</th>
-                    <th className="py-2.5 px-3">Total Tasks</th>
-                    <th className="py-2.5 px-3">Completed</th>
-                    <th className="py-2.5 px-3">Blocked</th>
-                    <th className="py-2.5 px-3">Completion Rate</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {overview.department_performance.map((d) => (
-                    <tr key={d.id} className="hover:bg-slate-50/80 transition">
-                      <td className="py-2.5 px-3 font-semibold text-slate-900">
-                        {d.name}{' '}
-                        <span className="text-[10px] text-slate-500 font-mono font-normal">({d.code})</span>
-                      </td>
-                      <td className="py-2.5 px-3 font-mono">{d.agents_count} Agents</td>
-                      <td className="py-2.5 px-3 font-mono">{d.tasks_total}</td>
-                      <td className="py-2.5 px-3 font-mono text-emerald-700 font-semibold">{d.tasks_completed}</td>
-                      <td className="py-2.5 px-3 font-mono text-rose-600 font-semibold">{d.tasks_blocked}</td>
-                      <td className="py-2.5 px-3">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-slate-900">{d.completion_rate}%</span>
-                          <div className="w-16 h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                            <div
-                              className="h-full bg-blue-600 rounded-full"
-                              style={{ width: `${Math.min(100, d.completion_rate)}%` }}
-                            />
+            <div className="mt-4">
+              {attentionTasks.length === 0 ? (
+                <div className="p-5 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-center text-xs text-slate-500">
+                  No blocked tasks or review bottlenecks right now.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden">
+                  {attentionTasks.slice(0, 5).map((task) => {
+                    const statusMeta = getTaskStatusMeta(task.status);
+                    return (
+                      <button
+                        key={task.id}
+                        type="button"
+                        onClick={() => onInspectTask?.(task.id)}
+                        className="w-full text-left px-4 py-3 bg-white hover:bg-slate-50 transition-colors flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${getPriorityClasses(
+                                task.priority
+                              )}`}
+                            >
+                              {task.priority}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-900 truncate">
+                              {task.title}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-1">
+                            {task.assigned_agent_name
+                              ? `Assigned to ${task.assigned_agent_name} (${task.assigned_agent_callsign})`
+                              : 'Unassigned'}
                           </div>
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                  {overview.department_performance.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="py-4 text-center text-slate-500 italic">
-                        No departments initialized yet.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+                        <Badge tone={statusMeta.tone} dot>
+                          {statusMeta.label}
+                        </Badge>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          </div>
+          </Card>
         </div>
 
-        {/* Right Column: Live Executive Activity Feed (1 Col) */}
+        {/* Right Column: Recent Activity Timeline & Agent Activity Feed */}
         <div className="space-y-6">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Activity className="w-5 h-5 text-emerald-600" />
-                <h3 className="text-sm font-bold text-slate-900">Live Executive Activity Feed</h3>
-              </div>
-              <span className="text-[10px] text-slate-500 font-mono font-medium">Real-time DB Events</span>
-            </div>
+          <Card className="h-full flex flex-col">
+            <CardHeader
+              title="Recent Activity Timeline"
+              subtitle="Live executive and agent audit events"
+              icon={<Activity className="w-4 h-4 text-emerald-600" />}
+              action={<Badge tone="success" dot pulse>Live</Badge>}
+            />
 
-            {overview.recent_activity.length === 0 ? (
-              <div className="p-8 text-center text-slate-500 text-xs italic">
-                No activity logged yet.
-              </div>
-            ) : (
-              <div className="space-y-3 max-h-[750px] overflow-y-auto pr-1">
-                {overview.recent_activity.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1 hover:border-slate-300 transition"
-                  >
-                    <div className="flex items-center justify-between text-[10px]">
+            <div className="mt-5 flex-1">
+              {overview.recent_activity.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<Activity className="w-5 h-5" />}
+                  title="No company activity yet"
+                  description="Your enterprise timeline will populate automatically as agents execute tasks and log events."
+                  className="border-dashed bg-slate-50/50 shadow-none"
+                />
+              ) : (
+                <div className="relative pl-5 space-y-5 max-h-[780px] overflow-y-auto pr-1">
+                  {/* Vertical timeline rail */}
+                  <div className="absolute left-2 top-2 bottom-2 w-px bg-slate-200" />
+
+                  {overview.recent_activity.map((item) => (
+                    <div key={item.id} className="relative group">
                       <span
-                        className={`font-bold px-1.5 py-0.5 rounded uppercase font-mono ${
-                          item.actor_type === 'CEO'
-                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                            : 'bg-blue-50 text-blue-700 border border-blue-200'
+                        className={`absolute -left-[15px] top-1.5 w-2.5 h-2.5 rounded-full ring-4 ring-white ${
+                          item.actor_type === 'CEO' ? 'bg-amber-500' : 'bg-indigo-500'
                         }`}
-                      >
-                        {item.actor_name}
-                      </span>
-                      <span className="text-slate-500 flex items-center gap-1 font-medium">
-                        <Clock className="w-3 h-3" />
-                        {new Date(item.timestamp).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
+                      />
+                      <div className="p-3 rounded-xl bg-slate-50/70 border border-slate-200/80 group-hover:border-slate-300 transition-colors space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Avatar name={item.actor_name} size="xs" />
+                            <span className="text-[11px] font-semibold text-slate-900 truncate">
+                              {item.actor_name}
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-slate-400 tabular-nums shrink-0">
+                            {new Date(item.timestamp).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-700 leading-relaxed">{item.description}</p>
+                        <div className="text-[10px] font-mono text-slate-400 uppercase tracking-wide">
+                          {item.action}
+                        </div>
+                      </div>
                     </div>
-
-                    <p className="text-slate-800 font-medium leading-relaxed">{item.description}</p>
-                    <div className="text-[10px] text-slate-500 font-mono">{item.action}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Card>
         </div>
       </div>
 
-      {/* Decision Modal (Approve / Reject / Modify) */}
-      {isDecisionModalOpen && selectedApproval && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md p-6 shadow-2xl animate-scaleUp space-y-4">
-            <h3 className="text-base font-bold text-slate-900">
-              {decisionType === 'APPROVE' ? 'Approve Deliverable' : 'Request Deliverable Revisions'}
-            </h3>
-            <p className="text-xs text-slate-500">{selectedApproval.title}</p>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {decisionType === 'APPROVE' ? 'CEO Approval Commentary' : 'Revision Feedback Notes'}
-              </label>
-              <textarea
-                rows={3}
-                placeholder={
-                  decisionType === 'APPROVE'
-                    ? 'e.g. Approved for production deployment.'
-                    : 'Detail the exact deficiencies or corrections needed...'
-                }
-                value={decisionComment}
-                onChange={(e) => setDecisionComment(e.target.value)}
-                className="w-full p-3 text-xs bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent font-sans"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
-              <button
-                type="button"
-                onClick={() => setIsDecisionModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleApplyDecision}
-                disabled={Boolean(approvalActionLoading)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold text-white transition shadow-sm ${
-                  decisionType === 'APPROVE'
-                    ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-rose-600 hover:bg-rose-700'
-                }`}
-              >
-                {approvalActionLoading ? 'Applying...' : `Confirm ${decisionType}`}
-              </button>
-            </div>
-          </div>
+      {/* Decision Modal */}
+      <Modal
+        isOpen={isDecisionModalOpen && Boolean(selectedApproval)}
+        onClose={() => setIsDecisionModalOpen(false)}
+        maxWidth="md"
+        title={decisionType === 'APPROVE' ? 'Approve Deliverable' : 'Reject or Request Revisions'}
+        subtitle={selectedApproval?.title}
+        icon={<ShieldCheck className="w-4 h-4 text-indigo-600" />}
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setIsDecisionModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant={decisionType === 'APPROVE' ? 'success' : 'danger'}
+              size="sm"
+              loading={Boolean(approvalActionLoading)}
+              onClick={handleApplyDecision}
+            >
+              Confirm {decisionType}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <label className="block text-xs font-semibold text-slate-700">
+            {decisionType === 'APPROVE' ? 'Approval Commentary (Optional)' : 'Feedback & Reason'}
+          </label>
+          <textarea
+            rows={3}
+            placeholder={
+              decisionType === 'APPROVE'
+                ? 'e.g. Approved for production deployment.'
+                : 'Specify exact changes or reasons for rejection...'
+            }
+            value={decisionComment}
+            onChange={(e) => setDecisionComment(e.target.value)}
+            className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+          />
         </div>
-      )}
+      </Modal>
 
       {/* Pause Confirmation Modal */}
-      {isPauseConfirmOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md p-6 shadow-2xl animate-scaleUp space-y-4">
-            <div className="flex items-center gap-3 text-amber-600">
-              <AlertTriangle className="w-6 h-6" />
-              <h3 className="text-base font-bold text-slate-900">
-                {isPaused ? 'Resume Company Operations?' : 'Pause Company Operations?'}
-              </h3>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              {isPaused
-                ? 'Resuming company operations will restore all paused agents back to active IDLE status and restart autonomous task workflows.'
-                : 'Pausing will immediately halt all autonomous AI employees and pause active task executions across the company.'}
-            </p>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Reason / Audit Log Note (Optional)
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Scheduled architecture review"
-                value={pauseReason}
-                onChange={(e) => setPauseReason(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
-              <button
-                type="button"
-                onClick={() => setIsPauseConfirmOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleTogglePause}
-                disabled={pauseLoading}
-                className={`px-4 py-2 rounded-xl text-xs font-bold text-white transition shadow-sm ${
-                  isPaused
-                    ? 'bg-emerald-600 hover:bg-emerald-700'
-                    : 'bg-amber-600 hover:bg-amber-700'
-                }`}
-              >
-                {pauseLoading ? 'Processing...' : isPaused ? 'Resume Company' : 'Pause Company'}
-              </button>
-            </div>
+      <Modal
+        isOpen={isPauseConfirmOpen}
+        onClose={() => setIsPauseConfirmOpen(false)}
+        maxWidth="md"
+        title={isPaused ? 'Resume Company Operations?' : 'Pause Company Operations?'}
+        icon={<AlertTriangle className="w-4 h-4 text-amber-600" />}
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setIsPauseConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant={isPaused ? 'success' : 'danger'}
+              size="sm"
+              loading={pauseLoading}
+              onClick={handleTogglePause}
+            >
+              {isPaused ? 'Resume Operations' : 'Pause All Operations'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {isPaused
+              ? 'Resuming operations restores all paused AI employees back to active standby and enables autonomous workflow progression.'
+              : 'Pausing immediately places autonomous AI employees on standby and halts active task runs across the workspace.'}
+          </p>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Audit Note (Optional)
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Scheduled governance review"
+              value={pauseReason}
+              onChange={(e) => setPauseReason(e.target.value)}
+              className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
           </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

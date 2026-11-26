@@ -341,8 +341,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
-      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-4xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-slate-900">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/35 backdrop-blur-[2px] animate-fadeIn">
+      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-4xl shadow-modal max-h-[90vh] flex flex-col overflow-hidden animate-scaleUp text-slate-900">
         {/* Header */}
         <div className="flex items-start justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
           {loading || !task ? (
@@ -378,19 +378,19 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         ) : (
           <div className="p-6 overflow-y-auto space-y-6 flex-1">
             {error && (
-              <div className="p-3 text-sm text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
+              <div className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
                 <span>{error}</span>
               </div>
             )}
 
             {/* LangGraph Multi-Agent Orchestration Engine Banner */}
             {task.status !== 'COMPLETED' && (
-              <div className="p-4 bg-gradient-to-r from-indigo-50 via-purple-50 to-blue-50 border border-indigo-200 rounded-xl space-y-3 shadow-sm">
+              <div className="p-4 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-3 shadow-xs">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-lg bg-indigo-100 border border-indigo-200 text-indigo-700">
-                      <Cpu className="w-5 h-5 animate-pulse" />
+                    <div className="p-2 rounded-lg bg-white border border-indigo-200 text-indigo-600 shadow-xs">
+                      <Cpu className="w-5 h-5" />
                     </div>
                     <div>
                       <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
@@ -405,7 +405,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   <button
                     onClick={handleExecuteOrchestration}
                     disabled={isOrchestrating || actionLoading}
-                    className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition shadow-md shadow-indigo-600/25 shrink-0"
+                    className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold transition shadow-xs shrink-0"
                   >
                     <Bot className="w-4 h-4" />
                     {isOrchestrating ? 'Orchestrating Workflow...' : 'Execute 3-Agent Triad'}
@@ -748,8 +748,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   {Object.keys(deliverablesObj).length === 0 ? (
                     <p className="text-xs text-slate-500 italic">No output deliverables generated yet.</p>
                   ) : (
-                    <div className="p-3 bg-slate-900 border border-slate-800 rounded-lg shadow-inner">
-                      <pre className="text-xs text-cyan-300 font-mono overflow-x-auto">
+                    <div className="p-3 bg-white border border-slate-200 rounded-lg">
+                      <pre className="text-xs text-slate-800 font-mono overflow-x-auto">
                         {JSON.stringify(deliverablesObj, null, 2)}
                       </pre>
                     </div>

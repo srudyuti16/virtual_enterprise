@@ -96,7 +96,7 @@ export const RoleInspectorDrawer: React.FC<RoleInspectorDrawerProps> = ({
   const reportingOptions = allRoles.filter((r) => r.role_id !== formData.role_id);
 
   return (
-    <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl z-40 flex flex-col overflow-hidden animate-in slide-in-from-right duration-200 text-slate-900">
+    <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white border-l border-slate-200 shadow-modal z-40 flex flex-col overflow-hidden animate-slideInRight text-slate-900">
       {/* Drawer Header */}
       <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
         <div className="flex items-center gap-2.5">

@@ -15,6 +15,9 @@ import { communicationApi } from '../../api/communicationApi';
 import { agentApi } from '../../api/agentApi';
 import { AgentMessage, MessageScope } from '../../types/communication';
 import { AgentSummary } from '../../types/agent';
+import { Avatar, Button, EmptyState } from '../ui';
+import { getAgentStatusMeta } from '../../utils/status';
+import { toast } from '../../stores/useToastStore';
 
 interface ChatDepartment {
   id: string;
@@ -25,11 +28,13 @@ interface ChatDepartment {
 interface EnterpriseChatProps {
   enterpriseId: string;
   enterpriseName: string;
+  initialTargetAgentId?: string | null;
 }
 
 export const EnterpriseChat: React.FC<EnterpriseChatProps> = ({
   enterpriseId,
   enterpriseName,
+  initialTargetAgentId = null,
 }) => {
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [departments, setDepartments] = useState<ChatDepartment[]>([]);
@@ -45,10 +50,9 @@ export const EnterpriseChat: React.FC<EnterpriseChatProps> = ({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Load agents and derive active departments
   useEffect(() => {
     loadParticipants();
-  }, [enterpriseId]);
+  }, [enterpriseId, initialTargetAgentId]);
 
   const loadParticipants = async () => {
     try {
@@ -68,7 +72,17 @@ export const EnterpriseChat: React.FC<EnterpriseChatProps> = ({
       const deptList = Array.from(deptMap.values());
       setDepartments(deptList);
 
-      if (agentList.length > 0 && !selectedAgent) {
+      if (initialTargetAgentId) {
+        const target = agentList.find((a) => a.id === initialTargetAgentId);
+        if (target) {
+          setSelectedScope('DIRECT');
+          setSelectedAgent(target);
+          setSelectedDept(null);
+          return;
+        }
+      }
+
+      if (agentList.length > 0 && !selectedAgent && !selectedDept) {
         setSelectedAgent(agentList[0]);
       }
     } catch (err) {
@@ -76,12 +90,18 @@ export const EnterpriseChat: React.FC<EnterpriseChatProps> = ({
     }
   };
 
-  // Load messages when target selection changes
   useEffect(() => {
     loadMessages();
   }, [enterpriseId, selectedScope, selectedAgent?.id, selectedDept?.id]);
 
   const loadMessages = async () => {
+    if (
+      (selectedScope === 'DIRECT' && !selectedAgent) ||
+      (selectedScope === 'DEPARTMENT' && !selectedDept)
+    ) {
+      setMessages([]);
+      return;
+    }
     setIsLoading(true);
     try {
       let msgs: AgentMessage[] = [];
@@ -95,7 +115,6 @@ export const EnterpriseChat: React.FC<EnterpriseChatProps> = ({
       }
       setMessages(msgs);
 
-      // Auto mark unread messages as read
       const unreadIds = msgs.filter((m) => !m.is_read).map((m) => m.id);
       if (unreadIds.length > 0) {
         await communicationApi.markMessagesRead(enterpriseId, unreadIds);
@@ -136,8 +155,8 @@ export const EnterpriseChat: React.FC<EnterpriseChatProps> = ({
         });
         setMessages((prev) => [...prev, newMsg]);
       }
-    } catch (err) {
-      console.error('Failed to send message:', err);
+    } catch (err: any) {
+      toast.error('Failed to deliver message', err?.response?.data?.detail || err.message);
     } finally {
       setIsSending(false);
     }
@@ -151,274 +170,289 @@ export const EnterpriseChat: React.FC<EnterpriseChatProps> = ({
   );
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xl flex h-[700px]">
-      {/* Left Sidebar: Channels & Direct Messages */}
-      <div className="w-80 border-r border-slate-200 bg-slate-50 flex flex-col">
-        {/* Header */}
-        <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-white">
-          <div className="flex items-center gap-2">
-            <MessageSquare className="w-5 h-5 text-blue-600" />
-            <h3 className="text-sm font-bold text-slate-900 truncate">{enterpriseName} Comms</h3>
-          </div>
-          <button
-            onClick={loadMessages}
-            title="Refresh messages"
-            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Search */}
-        <div className="p-3 border-b border-slate-200 bg-white">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search agents or roles..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white"
-            />
-          </div>
-        </div>
-
-        {/* Directory List */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-4">
-          {/* Department Channels */}
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-2 mb-2 flex items-center gap-1.5">
-              <Building className="w-3 h-3" />
-              Department Channels
-            </div>
-            <div className="space-y-1">
-              {departments.map((dept) => (
-                <button
-                  key={dept.id}
-                  onClick={() => {
-                    setSelectedScope('DEPARTMENT');
-                    setSelectedDept(dept);
-                    setSelectedAgent(null);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2 transition-all ${
-                    selectedScope === 'DEPARTMENT' && selectedDept?.id === dept.id
-                      ? 'bg-blue-50 text-blue-700 border border-blue-200 font-semibold shadow-sm'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <Hash className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="truncate">{dept.name}</span>
-                </button>
-              ))}
-              {departments.length === 0 && (
-                <div className="px-3 py-2 text-[11px] text-slate-400 italic">No departments active.</div>
-              )}
-            </div>
-          </div>
-
-          {/* AI Employees Direct Messages */}
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-2 mb-2 flex items-center gap-1.5">
-              <Bot className="w-3 h-3" />
-              AI Employees ({filteredAgents.length})
-            </div>
-            <div className="space-y-1">
-              {filteredAgents.map((agent) => (
-                <button
-                  key={agent.id}
-                  onClick={() => {
-                    setSelectedScope('DIRECT');
-                    setSelectedAgent(agent);
-                    setSelectedDept(null);
-                  }}
-                  className={`w-full text-left px-3 py-2.5 rounded-xl text-xs flex items-center gap-2.5 transition-all ${
-                    selectedScope === 'DIRECT' && selectedAgent?.id === agent.id
-                      ? 'bg-blue-50 text-blue-700 border border-blue-200 font-semibold shadow-sm'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <div className="w-7 h-7 rounded-lg bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-700 font-bold text-[11px] shrink-0">
-                    {agent.callsign.substring(0, 2)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-slate-900 truncate">{agent.name}</div>
-                    <div className="text-[10px] text-slate-500 truncate">{agent.role_title}</div>
-                  </div>
-                  <div
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      agent.status === 'IDLE'
-                        ? 'bg-emerald-500'
-                        : agent.status === 'REASONING' || agent.status === 'EXECUTING_TOOL'
-                        ? 'bg-amber-500 animate-pulse'
-                        : 'bg-slate-400'
-                    }`}
-                  />
-                </button>
-              ))}
-              {filteredAgents.length === 0 && (
-                <div className="px-3 py-2 text-[11px] text-slate-400 italic">No agents found.</div>
-              )}
-            </div>
-          </div>
-        </div>
+    <div className="space-y-4 animate-fadeIn">
+      <div>
+        <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+          Enterprise Communications
+        </h1>
+        <p className="text-xs text-slate-500 mt-0.5">
+          Isolated channels for founder-to-agent directives, departmental coordination, and task collaboration.
+        </p>
       </div>
 
-      {/* Main Message Panel */}
-      <div className="flex-1 flex flex-col bg-white">
-        {/* Channel / DM Header */}
-        <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            {selectedScope === 'DIRECT' && selectedAgent ? (
-              <>
-                <div className="w-9 h-9 rounded-xl bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-700 font-bold text-xs">
-                  {selectedAgent.callsign.substring(0, 2)}
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    {selectedAgent.name}
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-mono">
-                      {selectedAgent.callsign}
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-500">{selectedAgent.role_title}</div>
-                </div>
-              </>
-            ) : selectedScope === 'DEPARTMENT' && selectedDept ? (
-              <>
-                <div className="w-9 h-9 rounded-xl bg-indigo-100 border border-indigo-200 flex items-center justify-center text-indigo-700">
-                  <Hash className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-slate-900">#{selectedDept.name}</div>
-                  <div className="text-xs text-slate-500">Department Broadcast Channel</div>
-                </div>
-              </>
-            ) : (
-              <div className="text-sm text-slate-500">Select a conversation or channel</div>
-            )}
-          </div>
-          <div className="text-xs text-slate-500 font-mono flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-            Isolated Enterprise Comms
-          </div>
-        </div>
-
-        {/* Message Feed */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-slate-50/50">
-          {isLoading ? (
-            <div className="flex items-center justify-center h-full text-slate-500 text-xs gap-2">
-              <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
-              Loading communication history...
+      <div className="bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-card flex flex-col md:flex-row h-[calc(100vh-200px)] min-h-[560px]">
+        {/* Left Directory Sidebar */}
+        <div className="w-full md:w-72 lg:w-80 border-b md:border-b-0 md:border-r border-slate-200/80 bg-[#F9FAFB] flex flex-col max-h-64 md:max-h-full">
+          <div className="p-3.5 border-b border-slate-200/80 flex items-center justify-between bg-white">
+            <div className="flex items-center gap-2 min-w-0">
+              <MessageSquare className="w-4 h-4 text-indigo-600 shrink-0" />
+              <h3 className="text-xs font-bold text-slate-900 truncate">{enterpriseName} Channels</h3>
             </div>
-          ) : messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full text-center text-slate-400">
-              <MessageSquare className="w-10 h-10 text-slate-300 mb-2" />
-              <p className="text-sm font-medium text-slate-700">No messages yet in this conversation</p>
-              <p className="text-xs text-slate-500 max-w-sm mt-1">
-                Send instructions, query agent memory, or collaborate directly with your AI workforce.
-              </p>
-            </div>
-          ) : (
-            messages.map((msg) => {
-              const isFounder = msg.sender_type === 'CEO';
-              return (
-                <div
-                  key={msg.id}
-                  className={`flex gap-3 max-w-[80%] ${
-                    isFounder ? 'ml-auto flex-row-reverse' : 'mr-auto'
-                  }`}
-                >
-                  <div
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 ${
-                      isFounder
-                        ? 'bg-amber-100 border border-amber-200 text-amber-800'
-                        : 'bg-blue-100 border border-blue-200 text-blue-700'
-                    }`}
-                  >
-                    {isFounder ? 'CEO' : msg.sender_name?.substring(0, 2) || 'AG'}
-                  </div>
-                  <div>
-                    <div
-                      className={`flex items-center gap-2 mb-1 ${
-                        isFounder ? 'justify-end' : 'justify-start'
-                      }`}
-                    >
-                      <span className="text-xs font-semibold text-slate-700">
-                        {isFounder ? 'Founder (You)' : msg.sender_name || 'Agent'}
-                      </span>
-                      <span className="text-[10px] text-slate-400">
-                        {new Date(msg.created_at).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
-                    </div>
-                    <div
-                      className={`p-3.5 rounded-2xl text-xs leading-relaxed shadow-sm ${
-                        isFounder
-                          ? 'bg-blue-600 text-white rounded-tr-none'
-                          : 'bg-white text-slate-900 border border-slate-200 rounded-tl-none'
-                      }`}
-                    >
-                      {msg.content}
-                    </div>
-                    {isFounder && (
-                      <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-slate-400">
-                        {msg.is_read ? (
-                          <>
-                            <CheckCheck className="w-3 h-3 text-blue-600" />
-                            <span>Read</span>
-                          </>
-                        ) : (
-                          <>
-                            <Check className="w-3 h-3 text-slate-400" />
-                            <span>Delivered</span>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })
-          )}
-          <div ref={messagesEndRef} />
-        </div>
-
-        {/* Message Input Form */}
-        <form onSubmit={handleSendMessage} className="p-4 border-t border-slate-200 bg-white">
-          <div className="flex items-center gap-2">
-            <textarea
-              rows={2}
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSendMessage();
-                }
-              }}
-              placeholder={`Message ${
-                selectedScope === 'DIRECT' && selectedAgent
-                  ? selectedAgent.name
-                  : selectedScope === 'DEPARTMENT' && selectedDept
-                  ? `#${selectedDept.name}`
-                  : 'team'
-              }...`}
-              className="flex-1 p-3 text-xs bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white resize-none shadow-sm"
-            />
             <button
-              type="submit"
-              disabled={!inputText.trim() || isSending}
-              className="p-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-xl transition-all shadow-md shadow-blue-500/20 shrink-0"
+              type="button"
+              onClick={loadMessages}
+              title="Refresh thread"
+              className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
             >
-              <Send className="w-4 h-4" />
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-indigo-600' : ''}`} />
             </button>
           </div>
-          <div className="text-[10px] text-slate-500 mt-1.5 px-1">
-            Press <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600">Enter</kbd> to send, <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600">Shift + Enter</kbd> for newline
+
+          <div className="p-3 border-b border-slate-200/70 bg-white">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search agents or roles..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white"
+              />
+            </div>
           </div>
-        </form>
+
+          <div className="flex-1 overflow-y-auto p-3 space-y-5">
+            {/* Department Channels */}
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-2 mb-1.5 flex items-center gap-1.5">
+                <Building className="w-3 h-3" />
+                Department Channels
+              </div>
+              <div className="space-y-0.5">
+                {departments.map((dept) => {
+                  const isActive = selectedScope === 'DEPARTMENT' && selectedDept?.id === dept.id;
+                  return (
+                    <button
+                      key={dept.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedScope('DEPARTMENT');
+                        setSelectedDept(dept);
+                        setSelectedAgent(null);
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors ${
+                        isActive
+                          ? 'bg-white text-indigo-700 border border-slate-200/80 font-semibold shadow-xs'
+                          : 'text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 font-medium border border-transparent'
+                      }`}
+                    >
+                      <Hash className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="truncate">{dept.name}</span>
+                    </button>
+                  );
+                })}
+                {departments.length === 0 && (
+                  <div className="px-3 py-2 text-[11px] text-slate-400">
+                    No active department channels.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Direct Messages */}
+            <div>
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-2 mb-1.5 flex items-center gap-1.5">
+                <Bot className="w-3 h-3" />
+                Direct Messages ({filteredAgents.length})
+              </div>
+              <div className="space-y-0.5">
+                {filteredAgents.map((agent) => {
+                  const isActive = selectedScope === 'DIRECT' && selectedAgent?.id === agent.id;
+                  const meta = getAgentStatusMeta(agent.status);
+                  return (
+                    <button
+                      key={agent.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedScope('DIRECT');
+                        setSelectedAgent(agent);
+                        setSelectedDept(null);
+                      }}
+                      className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-colors ${
+                        isActive
+                          ? 'bg-white text-indigo-700 border border-slate-200/80 font-semibold shadow-xs'
+                          : 'text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 border border-transparent'
+                      }`}
+                    >
+                      <Avatar name={agent.name} status={agent.status} size="xs" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-slate-900 truncate">{agent.name}</div>
+                        <div className="text-[10px] text-slate-500 truncate">{agent.role_title}</div>
+                      </div>
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${meta.dotColor}`} />
+                    </button>
+                  );
+                })}
+                {filteredAgents.length === 0 && (
+                  <div className="px-3 py-2 text-[11px] text-slate-400">
+                    No AI employees found.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Main Conversation Panel */}
+        <div className="flex-1 flex flex-col bg-white min-w-0">
+          {/* Header */}
+          <div className="px-6 py-3.5 border-b border-slate-200/80 bg-white flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              {selectedScope === 'DIRECT' && selectedAgent ? (
+                <>
+                  <Avatar
+                    name={selectedAgent.name}
+                    status={selectedAgent.status}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      <span className="truncate">{selectedAgent.name}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 font-mono">
+                        {selectedAgent.callsign}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-500 truncate">{selectedAgent.role_title}</div>
+                  </div>
+                </>
+              ) : selectedScope === 'DEPARTMENT' && selectedDept ? (
+                <>
+                  <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 shrink-0">
+                    <Hash className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">#{selectedDept.name}</div>
+                    <div className="text-xs text-slate-500">Department Broadcast Channel</div>
+                  </div>
+                </>
+              ) : (
+                <div className="text-xs text-slate-500">Select an AI employee or department channel</div>
+              )}
+            </div>
+
+            <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">
+              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+              Enterprise Isolated
+            </div>
+          </div>
+
+          {/* Messages */}
+          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4 bg-[#F8FAFC]/60">
+            {isLoading ? (
+              <div className="flex items-center justify-center h-full text-slate-500 text-xs gap-2">
+                <RefreshCw className="w-4 h-4 animate-spin text-indigo-600" />
+                Loading conversation history...
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="h-full flex items-center justify-center">
+                <EmptyState
+                  compact
+                  icon={<MessageSquare className="w-6 h-6" />}
+                  title="Start this conversation"
+                  description="Send executive directives, request status reports, or collaborate on tasks directly with your AI employee."
+                  className="max-w-md border-dashed shadow-none bg-white/80"
+                />
+              </div>
+            ) : (
+              messages.map((msg) => {
+                const isFounder = msg.sender_type === 'CEO';
+                return (
+                  <div
+                    key={msg.id}
+                    className={`flex gap-3 max-w-[82%] ${
+                      isFounder ? 'ml-auto flex-row-reverse' : 'mr-auto'
+                    }`}
+                  >
+                    <Avatar
+                      name={isFounder ? 'Founder' : msg.sender_name || 'Agent'}
+                      size="sm"
+                    />
+                    <div>
+                      <div
+                        className={`flex items-center gap-2 mb-1 ${
+                          isFounder ? 'justify-end' : 'justify-start'
+                        }`}
+                      >
+                        <span className="text-xs font-semibold text-slate-700">
+                          {isFounder ? 'Founder (You)' : msg.sender_name || 'Agent'}
+                        </span>
+                        <span className="text-[10px] text-slate-400 tabular-nums">
+                          {new Date(msg.created_at).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      <div
+                        className={`p-3.5 rounded-2xl text-xs leading-relaxed shadow-xs ${
+                          isFounder
+                            ? 'bg-indigo-600 text-white rounded-tr-sm'
+                            : 'bg-white text-slate-900 border border-slate-200/90 rounded-tl-sm'
+                        }`}
+                      >
+                        {msg.content}
+                      </div>
+                      {isFounder && (
+                        <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-slate-400">
+                          {msg.is_read ? (
+                            <>
+                              <CheckCheck className="w-3 h-3 text-indigo-600" />
+                              <span>Read</span>
+                            </>
+                          ) : (
+                            <>
+                              <Check className="w-3 h-3 text-slate-400" />
+                              <span>Delivered</span>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Composer */}
+          <form onSubmit={handleSendMessage} className="p-4 border-t border-slate-200/80 bg-white">
+            <div className="flex items-end gap-2.5">
+              <textarea
+                rows={2}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendMessage();
+                  }
+                }}
+                placeholder={`Message ${
+                  selectedScope === 'DIRECT' && selectedAgent
+                    ? selectedAgent.name
+                    : selectedScope === 'DEPARTMENT' && selectedDept
+                    ? `#${selectedDept.name}`
+                    : 'workspace'
+                }...`}
+                className="flex-1 p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white resize-none transition-all"
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                loading={isSending}
+                disabled={!inputText.trim() || (!selectedAgent && !selectedDept)}
+                leftIcon={<Send className="w-3.5 h-3.5" />}
+              >
+                Send
+              </Button>
+            </div>
+            <div className="text-[10px] text-slate-400 mt-1.5 px-1">
+              Press Enter to send, Shift + Enter for new line
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   );
