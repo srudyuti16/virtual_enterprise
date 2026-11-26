@@ -308,65 +308,65 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const getStatusBadge = (st: TaskStatus) => {
     switch (st) {
       case 'BACKLOG':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">Backlog</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">Backlog</span>;
       case 'PENDING_DEPENDENCIES':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30">Pending Dependencies</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">Pending Dependencies</span>;
       case 'READY':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Ready for Execution</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Ready for Execution</span>;
       case 'IN_PROGRESS':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 animate-pulse">In Progress</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 animate-pulse">In Progress</span>;
       case 'UNDER_REVIEW':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-500/20 text-purple-400 border border-purple-500/30">Under CEO Review</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">Under CEO Review</span>;
       case 'COMPLETED':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Completed</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Completed</span>;
       case 'FAILED':
       case 'BLOCKED':
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-400 border border-rose-500/30">Blocked / Failed</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">Blocked / Failed</span>;
       default:
-        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300">{st}</span>;
+        return <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">{st}</span>;
     }
   };
 
   const getPriorityBadge = (pr: TaskPriority) => {
     switch (pr) {
       case 'CRITICAL':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">CRITICAL</span>;
+        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">CRITICAL</span>;
       case 'HIGH':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">HIGH</span>;
+        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">HIGH</span>;
       case 'MEDIUM':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30">MEDIUM</span>;
+        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">MEDIUM</span>;
       case 'LOW':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-700 text-slate-300">LOW</span>;
+        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">LOW</span>;
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-4xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-4xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-slate-900">
         {/* Header */}
-        <div className="flex items-start justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/90">
+        <div className="flex items-start justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
           {loading || !task ? (
-            <div className="h-10 flex items-center text-sm text-slate-400">Loading task details...</div>
+            <div className="h-10 flex items-center text-sm text-slate-500">Loading task details...</div>
           ) : (
             <div className="space-y-1.5 flex-1 pr-4">
               <div className="flex items-center gap-2.5 flex-wrap">
                 {getStatusBadge(task.status)}
                 {getPriorityBadge(task.priority)}
                 {task.project_name && (
-                  <span className="px-2 py-0.5 rounded text-xs bg-indigo-500/15 text-indigo-300 border border-indigo-500/20">
+                  <span className="px-2 py-0.5 rounded text-xs bg-blue-50 text-blue-700 border border-blue-200 font-medium">
                     Project: {task.project_name}
                   </span>
                 )}
-                <span className="px-2 py-0.5 rounded text-xs bg-slate-800 text-slate-400">
+                <span className="px-2 py-0.5 rounded text-xs bg-slate-100 text-slate-600 border border-slate-200 font-medium">
                   {task.department_code} — {task.department_name}
                 </span>
               </div>
-              <h2 className="text-xl font-bold text-white tracking-tight">{task.title}</h2>
+              <h2 className="text-xl font-bold text-slate-900 tracking-tight">{task.title}</h2>
             </div>
           )}
           <button
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition shrink-0"
+            className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -386,18 +386,18 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
             {/* LangGraph Multi-Agent Orchestration Engine Banner */}
             {task.status !== 'COMPLETED' && (
-              <div className="p-4 bg-gradient-to-r from-indigo-950/40 via-purple-950/30 to-blue-950/40 border border-indigo-500/40 rounded-xl space-y-3 shadow-lg">
+              <div className="p-4 bg-gradient-to-r from-indigo-50 via-purple-50 to-blue-50 border border-indigo-200 rounded-xl space-y-3 shadow-sm">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-lg bg-indigo-500/20 border border-indigo-500/30 text-indigo-400">
+                    <div className="p-2 rounded-lg bg-indigo-100 border border-indigo-200 text-indigo-700">
                       <Cpu className="w-5 h-5 animate-pulse" />
                     </div>
                     <div>
-                      <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-indigo-400" />
+                      <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-indigo-600" />
                         LangGraph Multi-Agent Orchestration Triad
                       </h4>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-600">
                         Autonomous Manager (Supervision), Researcher (Tool Execution), and Reviewer (Quality Verification).
                       </p>
                     </div>
@@ -414,24 +414,24 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
                 {/* Workflow Status Inspector if Active */}
                 {wfStatus && wfStatus.has_workflow && (
-                  <div className="pt-3 border-t border-indigo-500/20 space-y-3">
-                    <div className="flex items-center justify-between text-xs text-slate-300">
+                  <div className="pt-3 border-t border-indigo-200 space-y-3">
+                    <div className="flex items-center justify-between text-xs text-slate-700">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-indigo-400">Pipeline Status: {wfStatus.status}</span>
+                        <span className="font-semibold text-indigo-700">Pipeline Status: {wfStatus.status}</span>
                         {wfStatus.iteration && (
-                          <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px]">
                             Iteration: {wfStatus.iteration}
                           </span>
                         )}
                         {wfStatus.checkpoint_id && (
-                          <span className="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 text-[10px] font-mono border border-indigo-500/20">
+                          <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-mono border border-indigo-200">
                             Checkpoint: {wfStatus.checkpoint_id}
                           </span>
                         )}
                       </div>
                       {wfStatus.review_verdict && (
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          wfStatus.review_verdict === 'APPROVED' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                          wfStatus.review_verdict === 'APPROVED' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-amber-100 text-amber-800 border border-amber-300'
                         }`}>
                           Review: {wfStatus.review_verdict}
                         </span>
@@ -440,26 +440,26 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
                     {/* Agent Roles Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                      <div className="p-2.5 bg-slate-900/80 rounded-lg border border-slate-800 space-y-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">1. Manager</span>
-                        <div className="font-semibold text-white truncate">{wfStatus.manager_name || 'Executive Manager'}</div>
-                        <p className="text-[11px] text-slate-400 line-clamp-2">
+                      <div className="p-2.5 bg-white rounded-lg border border-slate-200 shadow-sm space-y-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">1. Manager</span>
+                        <div className="font-semibold text-slate-900 truncate">{wfStatus.manager_name || 'Executive Manager'}</div>
+                        <p className="text-[11px] text-slate-600 line-clamp-2">
                           {wfStatus.manager_plan?.problem_summary || 'Task decomposition & acceptance criteria.'}
                         </p>
                       </div>
 
-                      <div className="p-2.5 bg-slate-900/80 rounded-lg border border-slate-800 space-y-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">2. Researcher</span>
-                        <div className="font-semibold text-white truncate">{wfStatus.researcher_name || 'Specialist Worker'}</div>
-                        <p className="text-[11px] text-slate-400 line-clamp-2">
+                      <div className="p-2.5 bg-white rounded-lg border border-slate-200 shadow-sm space-y-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-700">2. Researcher</span>
+                        <div className="font-semibold text-slate-900 truncate">{wfStatus.researcher_name || 'Specialist Worker'}</div>
+                        <p className="text-[11px] text-slate-600 line-clamp-2">
                           {wfStatus.research_findings?.executive_summary || 'Executed sandbox tools & synthesized deliverables.'}
                         </p>
                       </div>
 
-                      <div className="p-2.5 bg-slate-900/80 rounded-lg border border-slate-800 space-y-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-purple-400">3. Reviewer</span>
-                        <div className="font-semibold text-white truncate">{wfStatus.reviewer_name || 'Quality Reviewer'}</div>
-                        <p className="text-[11px] text-slate-400 line-clamp-2">
+                      <div className="p-2.5 bg-white rounded-lg border border-slate-200 shadow-sm space-y-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700">3. Reviewer</span>
+                        <div className="font-semibold text-slate-900 truncate">{wfStatus.reviewer_name || 'Quality Reviewer'}</div>
+                        <p className="text-[11px] text-slate-600 line-clamp-2">
                           Verification verdict: {wfStatus.review_verdict || 'Awaiting evaluation'}
                         </p>
                       </div>
@@ -473,7 +473,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                           <span
                             key={idx}
                             className={`px-2 py-0.5 rounded text-[10px] font-mono border flex items-center gap-1 ${
-                              tc.success ? 'bg-cyan-950/40 text-cyan-300 border-cyan-500/30' : 'bg-rose-950/40 text-rose-300 border-rose-500/30'
+                              tc.success ? 'bg-cyan-50 text-cyan-800 border-cyan-300' : 'bg-rose-50 text-rose-700 border-rose-300'
                             }`}
                           >
                             <Terminal className="w-3 h-3" />
@@ -489,10 +489,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
             {/* Top Action Banner for Workflow States */}
             {task.status === 'READY' && (
-              <div className="p-4 bg-emerald-950/30 border border-emerald-500/30 rounded-xl flex items-center justify-between">
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
                 <div>
-                  <h4 className="text-sm font-semibold text-emerald-400">Ready for Execution</h4>
-                  <p className="text-xs text-slate-400">All prerequisite dependencies are satisfied. Dispatch to assigned agent.</p>
+                  <h4 className="text-sm font-semibold text-emerald-800">Ready for Execution</h4>
+                  <p className="text-xs text-slate-600">All prerequisite dependencies are satisfied. Dispatch to assigned agent.</p>
                 </div>
                 <button
                   onClick={handleStartTask}
@@ -505,14 +505,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             )}
 
             {task.status === 'UNDER_REVIEW' && (
-              <div className="p-4 bg-purple-950/30 border border-purple-500/30 rounded-xl space-y-3">
+              <div className="p-4 bg-purple-50 border border-purple-200 rounded-xl space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-sm font-semibold text-purple-300 flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-purple-400" />
+                    <h4 className="text-sm font-semibold text-purple-900 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-purple-700" />
                       Deliverables Awaiting Founder Approval
                     </h4>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-slate-600">
                       The assigned agent has completed work and submitted artifacts for CEO sign-off.
                     </p>
                   </div>
@@ -520,13 +520,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
                 {/* Review Notes Input */}
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Founder Review Notes & Feedback</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Founder Review Notes & Feedback</label>
                   <textarea
                     value={reviewNotes}
                     onChange={(e) => setReviewNotes(e.target.value)}
                     rows={2}
                     placeholder="Enter approval comments or specify requested revisions..."
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-purple-500"
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-purple-600"
                   />
                 </div>
 
@@ -534,7 +534,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   <button
                     onClick={handleRequestChanges}
                     disabled={actionLoading}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 rounded-lg text-xs font-medium transition disabled:opacity-50"
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-medium transition disabled:opacity-50"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     Request Revisions
@@ -552,11 +552,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             )}
 
             {task.status === 'IN_PROGRESS' && (
-              <div className="p-4 bg-cyan-950/30 border border-cyan-500/30 rounded-xl space-y-3">
+              <div className="p-4 bg-cyan-50 border border-cyan-200 rounded-xl space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-sm font-semibold text-cyan-300">Execution In Progress</h4>
-                    <p className="text-xs text-slate-400">Agent is working on this task. Submit deliverables when ready for review.</p>
+                    <h4 className="text-sm font-semibold text-cyan-900">Execution In Progress</h4>
+                    <p className="text-xs text-slate-600">Agent is working on this task. Submit deliverables when ready for review.</p>
                   </div>
                   {!isSubmittingDeliverable && (
                     <button
@@ -569,15 +569,15 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 </div>
 
                 {isSubmittingDeliverable && (
-                  <div className="space-y-3 pt-2 border-t border-cyan-500/20">
-                    <span className="text-xs font-semibold text-slate-300">Deliverables Artifacts</span>
+                  <div className="space-y-3 pt-2 border-t border-cyan-200">
+                    <span className="text-xs font-semibold text-slate-800">Deliverables Artifacts</span>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <input
                         type="text"
                         value={deliverableKey}
                         onChange={(e) => setDeliverableKey(e.target.value)}
                         placeholder="Artifact Key (e.g. document_url, metrics)"
-                        className="px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
+                        className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900"
                       />
                       <div className="flex gap-2">
                         <input
@@ -585,12 +585,12 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                           value={deliverableValue}
                           onChange={(e) => setDeliverableValue(e.target.value)}
                           placeholder="Artifact Value or Path"
-                          className="flex-1 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
+                          className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900"
                         />
                         <button
                           type="button"
                           onClick={addDeliverableField}
-                          className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 rounded-lg"
+                          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-xs text-slate-700 rounded-lg border border-slate-200 font-medium"
                         >
                           Add
                         </button>
@@ -602,14 +602,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       onChange={(e) => setReviewNotes(e.target.value)}
                       rows={2}
                       placeholder="Submission notes or summary for founder review..."
-                      className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900"
                     />
 
                     <div className="flex justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => setIsSubmittingDeliverable(false)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-slate-400 hover:text-white"
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-600 hover:text-slate-900"
                       >
                         Cancel
                       </button>
@@ -631,23 +631,23 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Left 2 Cols: Description & Specs */}
               <div className="md:col-span-2 space-y-4">
-                <div className="p-4 bg-slate-800/40 border border-slate-800 rounded-xl space-y-2">
-                  <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Specifications</span>
-                  <p className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Specifications</span>
+                  <p className="text-xs text-slate-800 whitespace-pre-wrap leading-relaxed">
                     {task.description || 'No detailed specifications provided.'}
                   </p>
                 </div>
 
                 {/* Prerequisite Dependencies */}
-                <div className="p-4 bg-slate-800/40 border border-slate-800 rounded-xl space-y-3">
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                       Prerequisite Dependencies ({task.dependencies?.length || 0})
                     </span>
                     {!isAddingDep && task.status !== 'COMPLETED' && (
                       <button
                         onClick={() => setIsAddingDep(true)}
-                        className="flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300 font-medium"
+                        className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-700 font-medium"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         Add Dependency
@@ -657,12 +657,12 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
                   {/* Add Dep Picker */}
                   {isAddingDep && (
-                    <div className="p-3 bg-slate-900/80 border border-indigo-500/30 rounded-lg space-y-2">
+                    <div className="p-3 bg-white border border-indigo-200 rounded-lg space-y-2 shadow-sm">
                       <div className="flex items-center gap-2">
                         <select
                           value={selectedDepId}
                           onChange={(e) => setSelectedDepId(e.target.value)}
-                          className="flex-1 px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white"
+                          className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-900"
                         >
                           <option value="">Select prerequisite task...</option>
                           {availableTasks
@@ -682,7 +682,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         </button>
                         <button
                           onClick={() => setIsAddingDep(false)}
-                          className="px-2 py-1.5 text-xs text-slate-400 hover:text-white"
+                          className="px-2 py-1.5 text-xs text-slate-500 hover:text-slate-800"
                         >
                           Cancel
                         </button>
@@ -703,22 +703,22 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         return (
                           <div
                             key={dep.id}
-                            className="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/60 border border-slate-800 text-xs"
+                            className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200 text-xs shadow-sm"
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               {isSatisfied ? (
-                                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                               ) : (
-                                <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+                                <Clock className="w-4 h-4 text-amber-600 shrink-0" />
                               )}
-                              <span className="text-white font-medium truncate">
+                              <span className="text-slate-900 font-medium truncate">
                                 {dep.depends_on_task_title || dep.depends_on_task_id}
                               </span>
                               <span
                                 className={`text-[10px] px-1.5 py-0.5 rounded ${
                                   isSatisfied
-                                    ? 'bg-emerald-500/20 text-emerald-400'
-                                    : 'bg-amber-500/20 text-amber-400'
+                                    ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                                    : 'bg-amber-100 text-amber-700 border border-amber-200'
                                 }`}
                               >
                                 {dep.depends_on_task_status || 'PENDING'}
@@ -727,7 +727,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                             {task.status !== 'COMPLETED' && (
                               <button
                                 onClick={() => handleRemoveDependency(dep.depends_on_task_id)}
-                                className="text-slate-500 hover:text-rose-400 p-1"
+                                className="text-slate-400 hover:text-rose-600 p-1"
                                 title="Remove dependency"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -741,14 +741,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 </div>
 
                 {/* Deliverables Output Artifacts */}
-                <div className="p-4 bg-slate-800/40 border border-slate-800 rounded-xl space-y-2">
-                  <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     Deliverables & Artifacts
                   </span>
                   {Object.keys(deliverablesObj).length === 0 ? (
                     <p className="text-xs text-slate-500 italic">No output deliverables generated yet.</p>
                   ) : (
-                    <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
+                    <div className="p-3 bg-slate-900 border border-slate-800 rounded-lg shadow-inner">
                       <pre className="text-xs text-cyan-300 font-mono overflow-x-auto">
                         {JSON.stringify(deliverablesObj, null, 2)}
                       </pre>
@@ -760,11 +760,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               {/* Right 1 Col: Assigned Agent & Metadata */}
               <div className="space-y-4">
                 {/* Agent Card */}
-                <div className="p-4 bg-slate-800/40 border border-slate-800 rounded-xl space-y-3">
-                  <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Assigned Agent</span>
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Assigned Agent</span>
                   {task.assigned_agent_id ? (
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-300 font-bold text-sm">
+                      <div className="w-10 h-10 rounded-full bg-indigo-100 border border-indigo-200 flex items-center justify-center text-indigo-700 font-bold text-sm">
                         {task.assigned_agent_avatar ? (
                           <img src={task.assigned_agent_avatar} alt="avatar" className="w-full h-full rounded-full object-cover" />
                         ) : (
@@ -772,8 +772,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         )}
                       </div>
                       <div>
-                        <h4 className="text-sm font-semibold text-white">{task.assigned_agent_name}</h4>
-                        <span className="text-xs text-indigo-400 font-mono">@{task.assigned_agent_callsign}</span>
+                        <h4 className="text-sm font-semibold text-slate-900">{task.assigned_agent_name}</h4>
+                        <span className="text-xs text-indigo-600 font-mono">@{task.assigned_agent_callsign}</span>
                       </div>
                     </div>
                   ) : (
@@ -782,19 +782,19 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 </div>
 
                 {/* Timeline & Metadata */}
-                <div className="p-4 bg-slate-800/40 border border-slate-800 rounded-xl space-y-3 text-xs">
-                  <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Lifecycle Info</span>
-                  <div className="space-y-2 text-slate-300">
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3 text-xs">
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Lifecycle Info</span>
+                  <div className="space-y-2 text-slate-700">
                     <div className="flex justify-between">
                       <span className="text-slate-500">CEO Approval:</span>
-                      <span className={task.requires_approval ? 'text-emerald-400' : 'text-slate-400'}>
+                      <span className={task.requires_approval ? 'text-emerald-700 font-medium' : 'text-slate-500'}>
                         {task.requires_approval ? 'Required' : 'Autonomous'}
                       </span>
                     </div>
                     {task.approved_by && (
                       <div className="flex justify-between">
                         <span className="text-slate-500">Approved By:</span>
-                        <span className="text-emerald-400 font-semibold">{task.approved_by}</span>
+                        <span className="text-emerald-700 font-semibold">{task.approved_by}</span>
                       </div>
                     )}
                     {task.deadline && (
@@ -823,34 +823,34 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 </div>
 
                 {/* History Timeline */}
-                <div className="p-4 bg-slate-800/40 border border-slate-800 rounded-xl space-y-3">
-                  <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <History className="w-3.5 h-3.5 text-slate-400" />
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                    <History className="w-3.5 h-3.5 text-slate-500" />
                     Audit Trail ({task.history?.length || 0})
                   </span>
                   <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
                     {task.history && task.history.length > 0 ? (
                       task.history.map((h, i) => (
-                        <div key={i} className="text-[11px] p-2 rounded bg-slate-900/60 border border-slate-800/80">
-                          <div className="flex items-center justify-between text-slate-400">
-                            <span className="font-semibold text-indigo-400">{h.action}</span>
-                            <span className="text-[10px] text-slate-500">{new Date(h.timestamp).toLocaleTimeString()}</span>
+                        <div key={i} className="text-[11px] p-2 rounded bg-white border border-slate-200 shadow-sm">
+                          <div className="flex items-center justify-between text-slate-500">
+                            <span className="font-semibold text-indigo-700">{h.action}</span>
+                            <span className="text-[10px] text-slate-400">{new Date(h.timestamp).toLocaleTimeString()}</span>
                           </div>
-                          {h.note && <p className="text-slate-300 mt-0.5">{h.note}</p>}
+                          {h.note && <p className="text-slate-800 mt-0.5">{h.note}</p>}
                           <div className="text-[10px] text-slate-500 mt-1">By: {h.actor}</div>
                         </div>
                       ))
                     ) : (
-                      <span className="text-xs text-slate-600 italic">No events logged.</span>
+                      <span className="text-xs text-slate-500 italic">No events logged.</span>
                     )}
                   </div>
                 </div>
 
                 {/* Task-Linked Communication Thread */}
-                <div className="p-4 bg-slate-800/40 border border-slate-800 rounded-xl space-y-3">
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                      <MessageSquare className="w-3.5 h-3.5 text-indigo-400" />
+                    <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
                       Task Discussion Thread ({taskMessages.length})
                     </span>
                   </div>
@@ -860,20 +860,20 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       taskMessages.map((msg) => (
                         <div
                           key={msg.id}
-                          className="text-[11px] p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-1"
+                          className="text-[11px] p-2.5 rounded-lg bg-white border border-slate-200 shadow-sm space-y-1"
                         >
-                          <div className="flex items-center justify-between text-slate-400">
-                            <span className="font-semibold text-indigo-300">
+                          <div className="flex items-center justify-between text-slate-500">
+                            <span className="font-semibold text-indigo-700">
                               {msg.sender_type === 'CEO' ? 'Founder (You)' : msg.sender_name || 'Agent'}
                             </span>
-                            <span className="text-[10px] text-slate-500">
+                            <span className="text-[10px] text-slate-400">
                               {new Date(msg.created_at).toLocaleTimeString([], {
                                 hour: '2-digit',
                                 minute: '2-digit',
                               })}
                             </span>
                           </div>
-                          <p className="text-slate-200">{msg.content}</p>
+                          <p className="text-slate-800">{msg.content}</p>
                         </div>
                       ))
                     ) : (
@@ -882,13 +882,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   </div>
 
                   {/* Comment Input */}
-                  <form onSubmit={handleSendTaskMessage} className="flex gap-2 pt-2 border-t border-slate-800/80">
+                  <form onSubmit={handleSendTaskMessage} className="flex gap-2 pt-2 border-t border-slate-200">
                     <input
                       type="text"
                       placeholder="Comment on task deliverables or add instructions..."
                       value={newMsgText}
                       onChange={(e) => setNewMsgText(e.target.value)}
-                      className="flex-1 px-3 py-1.5 text-xs bg-slate-900 border border-slate-700/80 rounded-lg text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                      className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-600"
                     />
                     <button
                       type="submit"
@@ -905,10 +905,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         )}
 
         {/* Modal Footer */}
-        <div className="px-6 py-3 border-t border-slate-800 bg-slate-900/60 flex justify-end">
+        <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 flex justify-end">
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg border border-slate-700 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition"
+            className="px-4 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition"
           >
             Close
           </button>

@@ -70,32 +70,32 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ enterpriseId }) => {
   const getPriorityColor = (pr: string) => {
     switch (pr) {
       case 'CRITICAL':
-        return 'bg-rose-500/20 text-rose-400 border-rose-500/30';
+        return 'bg-rose-50 text-rose-700 border-rose-200';
       case 'HIGH':
-        return 'bg-amber-500/20 text-amber-400 border-amber-500/30';
+        return 'bg-amber-50 text-amber-700 border-amber-200';
       case 'MEDIUM':
-        return 'bg-blue-500/20 text-blue-400 border-blue-500/30';
+        return 'bg-blue-50 text-blue-700 border-blue-200';
       default:
-        return 'bg-slate-700/50 text-slate-300 border-slate-600/30';
+        return 'bg-slate-100 text-slate-700 border-slate-200';
     }
   };
 
   const getColumnColor = (status: TaskStatus) => {
     switch (status) {
       case 'BACKLOG':
-        return 'border-t-slate-500';
+        return 'border-t-slate-400';
       case 'PENDING_DEPENDENCIES':
         return 'border-t-amber-500';
       case 'READY':
-        return 'border-t-emerald-400';
+        return 'border-t-emerald-500';
       case 'IN_PROGRESS':
-        return 'border-t-cyan-500';
+        return 'border-t-blue-500';
       case 'UNDER_REVIEW':
         return 'border-t-purple-500';
       case 'COMPLETED':
         return 'border-t-emerald-600';
       default:
-        return 'border-t-slate-600';
+        return 'border-t-slate-300';
     }
   };
 
@@ -124,48 +124,48 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ enterpriseId }) => {
     <div className="space-y-6">
       {/* Top Banner / Metrics */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-xl">
-          <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Total Tasks</span>
-          <div className="text-xl font-bold text-white mt-1">{totalTasks}</div>
+        <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-sm">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Tasks</span>
+          <div className="text-xl font-bold text-slate-900 mt-1">{totalTasks}</div>
         </div>
-        <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-xl">
-          <span className="text-[11px] font-medium text-amber-400 uppercase tracking-wider">Pending Deps</span>
-          <div className="text-xl font-bold text-amber-400 mt-1">{pendingDepTasks}</div>
+        <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-sm">
+          <span className="text-[11px] font-semibold text-amber-600 uppercase tracking-wider">Pending Deps</span>
+          <div className="text-xl font-bold text-amber-600 mt-1">{pendingDepTasks}</div>
         </div>
-        <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-xl">
-          <span className="text-[11px] font-medium text-emerald-400 uppercase tracking-wider">Ready Exec</span>
-          <div className="text-xl font-bold text-emerald-400 mt-1">{readyTasks}</div>
+        <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-sm">
+          <span className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wider">Ready Exec</span>
+          <div className="text-xl font-bold text-emerald-600 mt-1">{readyTasks}</div>
         </div>
-        <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-xl">
-          <span className="text-[11px] font-medium text-cyan-400 uppercase tracking-wider">In Progress</span>
-          <div className="text-xl font-bold text-cyan-400 mt-1">{inProgressTasks}</div>
+        <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-sm">
+          <span className="text-[11px] font-semibold text-blue-600 uppercase tracking-wider">In Progress</span>
+          <div className="text-xl font-bold text-blue-600 mt-1">{inProgressTasks}</div>
         </div>
-        <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-xl">
-          <span className="text-[11px] font-medium text-purple-400 uppercase tracking-wider">Under Review</span>
-          <div className="text-xl font-bold text-purple-400 mt-1">{underReviewTasks}</div>
+        <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-sm">
+          <span className="text-[11px] font-semibold text-purple-600 uppercase tracking-wider">Under Review</span>
+          <div className="text-xl font-bold text-purple-600 mt-1">{underReviewTasks}</div>
         </div>
-        <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-xl">
-          <span className="text-[11px] font-medium text-emerald-500 uppercase tracking-wider">Completed</span>
-          <div className="text-xl font-bold text-emerald-500 mt-1">
+        <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-sm">
+          <span className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wider">Completed</span>
+          <div className="text-xl font-bold text-emerald-600 mt-1">
             {completedTasks} <span className="text-xs text-slate-500 font-normal">({totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0}%)</span>
           </div>
         </div>
       </div>
 
       {/* Control Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-900/80 p-4 border border-slate-800 rounded-2xl">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 border border-slate-200 rounded-2xl shadow-sm">
         <div className="flex items-center gap-3 flex-wrap">
           {/* Project Selector */}
-          <div className="flex items-center gap-2 bg-slate-800/80 border border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-300">
-            <Folder className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+          <div className="flex items-center gap-2 bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-700">
+            <Folder className="w-3.5 h-3.5 text-blue-600 shrink-0" />
             <select
               value={selectedProjectId || ''}
               onChange={(e) => setSelectedProjectId(e.target.value || null)}
-              className="bg-transparent text-white focus:outline-none cursor-pointer"
+              className="bg-transparent text-slate-900 focus:outline-none cursor-pointer font-medium"
             >
-              <option value="" className="bg-slate-900 text-slate-300">All Enterprise Projects</option>
+              <option value="" className="bg-white text-slate-800">All Enterprise Projects</option>
               {projects.map((p) => (
-                <option key={p.id} value={p.id} className="bg-slate-900 text-white">
+                <option key={p.id} value={p.id} className="bg-white text-slate-900">
                   {p.name} ({p.progress_percentage}%)
                 </option>
               ))}
@@ -173,20 +173,20 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ enterpriseId }) => {
           </div>
 
           {/* Search Bar */}
-          <div className="flex items-center gap-2 bg-slate-800/80 border border-slate-700/80 rounded-xl px-3 py-1.5 text-xs text-slate-300 min-w-[200px]">
+          <div className="flex items-center gap-2 bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-700 min-w-[200px]">
             <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search tasks, agents..."
-              className="bg-transparent text-white focus:outline-none text-xs w-full"
+              className="bg-transparent text-slate-900 placeholder-slate-400 focus:outline-none text-xs w-full"
             />
           </div>
 
           <button
             onClick={loadData}
-            className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition"
+            className="p-2 text-slate-500 hover:text-slate-900 rounded-xl hover:bg-slate-100 transition border border-slate-200"
             title="Refresh Board"
           >
             <RefreshCw className="w-4 h-4" />
@@ -197,14 +197,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ enterpriseId }) => {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIsProjectModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-medium transition border border-slate-700"
+            className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition border border-slate-200"
           >
-            <FolderKanban className="w-4 h-4 text-indigo-400" />
+            <FolderKanban className="w-4 h-4 text-blue-600" />
             Projects ({projects.length})
           </button>
           <button
             onClick={() => setIsCreateOpen(true)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition shadow-md shadow-indigo-600/20"
+            className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold transition shadow-sm"
           >
             <Plus className="w-4 h-4" />
             New Task
@@ -213,31 +213,31 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ enterpriseId }) => {
       </div>
 
       {error && (
-        <div className="p-4 text-sm text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-xl">
+        <div className="p-4 text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-xl font-medium">
           {error}
         </div>
       )}
 
       {/* Kanban Lane Grid */}
       {loading ? (
-        <div className="p-16 text-center text-slate-500 text-sm">Loading enterprise Kanban board...</div>
+        <div className="p-16 text-center text-slate-500 text-sm bg-white border border-slate-200 rounded-2xl shadow-sm">Loading enterprise Kanban board...</div>
       ) : !board || !filteredColumns ? (
-        <div className="p-16 text-center text-slate-500 text-sm">No task board data available.</div>
+        <div className="p-16 text-center text-slate-500 text-sm bg-white border border-slate-200 rounded-2xl shadow-sm">No task board data available.</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4 items-start">
           {filteredColumns.map((col) => (
             <div
               key={col.status}
-              className={`bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3 space-y-3 border-t-4 ${getColumnColor(
+              className={`bg-slate-100/70 border border-slate-200 rounded-2xl p-3 space-y-3 border-t-4 ${getColumnColor(
                 col.status
-              )} flex flex-col min-h-[500px]`}
+              )} flex flex-col min-h-[500px] shadow-sm`}
             >
               {/* Lane Header */}
-              <div className="flex items-center justify-between pb-2 border-b border-slate-800/60">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-white tracking-wide">{col.label}</span>
+                  <span className="text-xs font-bold text-slate-900 tracking-wide">{col.label}</span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white text-slate-700 border border-slate-200 shadow-sm">
                   {col.count}
                 </span>
               </div>
@@ -245,13 +245,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ enterpriseId }) => {
               {/* Task Cards */}
               <div className="space-y-2.5 flex-1 overflow-y-auto max-h-[700px] pr-0.5">
                 {col.tasks.length === 0 ? (
-                  <div className="p-6 text-center text-[11px] text-slate-600 italic">No tasks</div>
+                  <div className="p-6 text-center text-[11px] text-slate-400 italic">No tasks</div>
                 ) : (
                   col.tasks.map((task) => (
                     <div
                       key={task.id}
                       onClick={() => handleCardClick(task.id)}
-                      className="p-3 bg-slate-850/80 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 rounded-xl cursor-pointer transition shadow-sm hover:shadow-md space-y-2.5 group"
+                      className="p-3 bg-white hover:border-blue-400 border border-slate-200 rounded-xl cursor-pointer transition shadow-sm hover:shadow-md space-y-2.5 group"
                     >
                       {/* Priority and Project Pill */}
                       <div className="flex items-center justify-between gap-1 flex-wrap">
@@ -263,48 +263,48 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ enterpriseId }) => {
                           {task.priority}
                         </span>
                         {task.project_name && (
-                          <span className="text-[10px] text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded truncate max-w-[120px]">
+                          <span className="text-[10px] text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 truncate max-w-[120px] font-medium">
                             {task.project_name}
                           </span>
                         )}
                       </div>
 
                       {/* Title */}
-                      <h4 className="text-xs font-semibold text-slate-200 group-hover:text-white transition leading-snug line-clamp-2">
+                      <h4 className="text-xs font-bold text-slate-900 group-hover:text-blue-600 transition leading-snug line-clamp-2">
                         {task.title}
                       </h4>
 
                       {/* Blocking Dependencies Warning */}
                       {task.unsatisfied_dependencies_count > 0 && (
-                        <div className="flex items-center gap-1.5 text-[10px] text-amber-400 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">
-                          <AlertTriangle className="w-3 h-3 shrink-0" />
+                        <div className="flex items-center gap-1.5 text-[10px] text-amber-800 bg-amber-50 px-2 py-1 rounded-md border border-amber-200 font-medium">
+                          <AlertTriangle className="w-3 h-3 shrink-0 text-amber-600" />
                           <span>{task.unsatisfied_dependencies_count} unmet dependency(ies)</span>
                         </div>
                       )}
 
                       {/* Footer: Agent & Tags */}
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-[11px] text-slate-400">
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-500">
                         {task.assigned_agent_callsign ? (
-                          <span className="text-indigo-400 font-mono text-[10px] truncate max-w-[110px]">
+                          <span className="text-blue-700 font-mono text-[10px] font-bold truncate max-w-[110px]">
                             @{task.assigned_agent_callsign}
                           </span>
                         ) : (
-                          <span className="text-slate-600 text-[10px] italic">Unassigned</span>
+                          <span className="text-slate-400 text-[10px] italic">Unassigned</span>
                         )}
 
                         <div className="flex items-center gap-1.5">
                           {task.requires_approval && (
                             <span title="Requires Founder Approval">
-                              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                             </span>
                           )}
                           {task.has_output_artifacts && (
                             <span title="Deliverables Attached">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400" />
+                              <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
                             </span>
                           )}
                           {task.deadline && (
-                            <span className="text-[10px] text-slate-500">
+                            <span className="text-[10px] text-slate-400 font-medium">
                               {new Date(task.deadline).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })}
                             </span>
                           )}

@@ -36,10 +36,11 @@ class Settings(BaseSettings):
     )
 
     # LLM Provider Configuration
-    LLM_PROVIDER: str = Field(default="ollama", description="LLM provider: ollama, mock")
+    LLM_PROVIDER: str = Field(default="auto", description="LLM provider: auto, ollama, mock")
     OLLAMA_BASE_URL: str = Field(default="http://localhost:11434", description="Ollama API base URL")
     OLLAMA_MODEL: str = Field(default="llama3.1:latest", description="Default Ollama model name")
     LLM_TIMEOUT_SECONDS: int = Field(default=90, description="HTTP timeout for LLM inference in seconds")
+    LLM_FALLBACK_TO_MOCK: bool = Field(default=True, description="Fallback to autonomous mock provider if Ollama is unreachable")
 
 
 settings = Settings()

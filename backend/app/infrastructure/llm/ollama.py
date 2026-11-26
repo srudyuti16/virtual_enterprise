@@ -1,7 +1,10 @@
 import json
+import logging
 import re
 from typing import Any, Dict, Optional
 import httpx
+
+logger = logging.getLogger(__name__)
 
 from app.config import settings
 from app.infrastructure.llm.base import (
@@ -20,10 +23,16 @@ class OllamaProvider(LLMProviderInterface):
         base_url: Optional[str] = None,
         default_model: Optional[str] = None,
         timeout_seconds: Optional[int] = None,
+        fallback_to_mock: Optional[bool] = None,
     ):
         self.base_url = (base_url or settings.OLLAMA_BASE_URL).rstrip("/")
         self.default_model = default_model or settings.OLLAMA_MODEL
         self.timeout = timeout_seconds or settings.LLM_TIMEOUT_SECONDS
+        self.fallback_to_mock = (
+            fallback_to_mock
+            if fallback_to_mock is not None
+            else getattr(settings, "LLM_FALLBACK_TO_MOCK", True)
+        )
 
     def _extract_json_from_text(self, text: str) -> Dict[str, Any]:
         """Robustly extract and parse a JSON dictionary from raw model text."""
@@ -90,11 +99,24 @@ class OllamaProvider(LLMProviderInterface):
                 parsed = self._extract_json_from_text(raw_response)
                 return parsed
 
-        except httpx.ConnectError as exc:
-            raise LLMConnectionError(
-                f"Failed to connect to Ollama at '{self.base_url}'. Ensure Ollama service is running. Details: {exc}"
-            )
-        except httpx.TimeoutException as exc:
+        except (httpx.ConnectError, httpx.TimeoutException) as exc:
+            if self.fallback_to_mock:
+                logger.warning(
+                    "Ollama service unavailable at '%s' (%s). Seamlessly falling back to autonomous mock LLM provider.",
+                    self.base_url,
+                    exc,
+                )
+                from app.infrastructure.llm.mock import MockLLMProvider
+                return await MockLLMProvider().generate_json(
+                    prompt=prompt,
+                    system_prompt=system_prompt,
+                    model=target_model,
+                    temperature=temperature,
+                )
+            if isinstance(exc, httpx.ConnectError):
+                raise LLMConnectionError(
+                    f"Failed to connect to Ollama at '{self.base_url}'. Ensure Ollama service is running. Details: {exc}"
+                )
             raise LLMTimeoutError(
                 f"Ollama inference timed out after {self.timeout}s on model '{target_model}'. Details: {exc}"
             )
@@ -132,9 +154,22 @@ class OllamaProvider(LLMProviderInterface):
                     raise LLMConnectionError(f"Ollama returned HTTP {response.status_code}: {response.text}")
                 data = response.json()
                 return data.get("response", "")
-        except httpx.ConnectError as exc:
-            raise LLMConnectionError(f"Cannot reach Ollama at {self.base_url}: {exc}")
-        except httpx.TimeoutException as exc:
+        except (httpx.ConnectError, httpx.TimeoutException) as exc:
+            if self.fallback_to_mock:
+                logger.warning(
+                    "Ollama service unavailable at '%s' (%s). Seamlessly falling back to autonomous mock LLM provider.",
+                    self.base_url,
+                    exc,
+                )
+                from app.infrastructure.llm.mock import MockLLMProvider
+                return await MockLLMProvider().generate_text(
+                    prompt=prompt,
+                    system_prompt=system_prompt,
+                    model=target_model,
+                    temperature=temperature,
+                )
+            if isinstance(exc, httpx.ConnectError):
+                raise LLMConnectionError(f"Cannot reach Ollama at {self.base_url}: {exc}")
             raise LLMTimeoutError(f"Ollama timed out: {exc}")
 
     async def check_health(self) -> bool:
